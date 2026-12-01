@@ -9228,17 +9228,38 @@ function notifyCardSize(card, tier, width, height) {
   }
 }
 
+/**
+ * v13 修复：卡片尺寸的「边框盒」宽高（含 padding 与 border）。
+ *
+ * ResizeObserver 的 entry.contentRect 是内容盒，比边框盒窄 2×(12px padding + 1px border)；
+ * 而首帧 watchCardSize() 与缩放后的 reflowCardAfterScale() 用的是 getBoundingClientRect()。
+ * 两套口径差 26px，卡片宽度落在 301~326px 时，刷新后 observer 会判成 xs：
+ * CSS 立刻把 .wx-stats / .wx-days 整块 display:none（天气详情消失），
+ * 手动调一次缩放倍率又走边框盒判回 sm，详情才「复活」。
+ * 这里统一取边框盒，优先用 borderBoxSize（不触发同步布局），回退到 rect。
+ */
+function cardBorderBox(entry, card) {
+  const list = entry && entry.borderBoxSize;
+  const box = list && (list.length ? list[0] : list);
+  if (box && Number.isFinite(box.inlineSize) && Number.isFinite(box.blockSize)) {
+    return { width: box.inlineSize, height: box.blockSize };
+  }
+  const rect = card.getBoundingClientRect();
+  return { width: rect.width, height: rect.height };
+}
+
 function ensureCardSizeObserver() {
   if (cardSizeObserver || typeof ResizeObserver !== 'function') return cardSizeObserver;
   cardSizeObserver = new ResizeObserver(function (entries) {
     entries.forEach(function (entry) {
       const card = entry.target;
       if (!card || !card.isConnected) return;
-      const rect = entry.contentRect;
-      const tier = resolveSizeTier(rect.width, rect.height);
+      // 与 watchCardSize / reflowCardAfterScale 同口径（边框盒），避免临界宽度误判档位
+      const box = cardBorderBox(entry, card);
+      const tier = resolveSizeTier(box.width, box.height);
       if (card.dataset.size !== tier) card.dataset.size = tier;
       // 即便档位没变，尺寸变化也要转达：lg 下的多列布局要看真实高度
-      notifyCardSize(card, tier, rect.width, rect.height);
+      notifyCardSize(card, tier, box.width, box.height);
     });
   });
   return cardSizeObserver;
