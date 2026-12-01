@@ -5065,7 +5065,10 @@ registerWidget('calendar', {
 
     return {
       el: root,
-      update: function () {
+      update: function (next) {
+        // 必须接住新的 widget 引用：init 后台校准会把 state.config 换成新对象，
+        // 若仍持有旧对象，日程会写进「孤儿」，保存发出去的配置里没有它（刷新即丢）
+        if (next) current = next;
         renderMonth();
       },
       // 尺寸变化：先判视图档位，再重绘（档位不变时 syncViewMode 不会重建 DOM）
@@ -12344,10 +12347,17 @@ async function init() {
 
   /* ---- 第二阶段：后台静默校准 ----
    * 拉最新配置，只有真的和画面不同才重绘；顺带把这份配置写回快照。 */
+  const rendered = state.config;
   const ok = await loadConfig();
   if (!ok) return;
   patchBootCache({ config: state.config });
-  if (configFingerprint(state.config) === painted) return;
+  if (configFingerprint(state.config) === painted) {
+    // 内容与画面一致就不重绘。此时必须让 state.config 退回「已渲染的那个对象」：
+    // loadConfig 会整体换上新对象，而各组件闭包仍持有旧对象的 widget 引用。
+    // 若放任新对象留在 state.config，组件编辑写进旧对象、保存却发出新对象，刷新即丢（如日历日程）。
+    state.config = rendered;
+    return;
+  }
 
   applyTheme();
   applyPageTitle();
