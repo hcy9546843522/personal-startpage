@@ -1,0 +1,13 @@
+services:
+  personal-startpage:
+    build: .
+    image: personal-startpage:latest
+    container_name: personal-startpage
+    ports:
+      - "8090:8090"
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "8090"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
