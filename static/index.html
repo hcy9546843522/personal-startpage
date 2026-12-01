@@ -65,17 +65,13 @@ html[data-theme="dark"] {
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-/* 首屏兜底：CSS 生效前、壁纸未解码前的极端瞬间也画深色底，杜绝刺眼白屏 */
-html { background-color: #0e121b; }
 body {
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 15px;
   line-height: 1.5;
   color: var(--text);
-  /* 深色兜底：head 脚本会在 body 解析前把 --page-bg 指向 --bg，
-     因此正常加载时仍是主题色；只有脚本未执行等极端情况才露出 #0e121b 深色底 */
-  background-color: var(--page-bg, #0e121b);
+  background-color: var(--bg);
   -webkit-font-smoothing: antialiased;
   transition: background-color .25s ease, color .25s ease;
 }
@@ -2912,8 +2908,8 @@ input[type="range"].slider {
   var root = document.documentElement;
 
   // 0) 无论有没有快照，先把主题定下来：
-  //    无快照（首次访问）时按系统深浅色走，且 html 的底色是 #0e121b，
-  //    所以最坏情况也只会看到深色底，绝不会闪一下刺眼白屏。
+  //    无快照（首次访问）时按系统深浅色走；--bg 由 :root[data-theme] 决定，
+  //    所以首帧 body 底色就已经是最终主题色，不会闪一下刺眼白屏。
   var settings = (cache && cache.config && cache.config.settings) || {};
   var mode = settings.theme === 'dark' || settings.theme === 'light' || settings.theme === 'auto'
     ? settings.theme
@@ -2922,8 +2918,6 @@ input[type="range"].slider {
     ? (window.matchMedia && window.matchMedia(DARK_QUERY).matches)
     : mode === 'dark';
   root.setAttribute('data-theme', dark ? 'dark' : 'light');
-  // body 的深色兜底变量在此接管为真实主题底色（此刻 body 尚未解析，无过渡、无闪烁）
-  root.style.setProperty('--page-bg', 'var(--bg)');
 
   // 1) 标题：标签页标题在首帧就正确，不出现「我的起始页」跳变
   if (typeof settings.pageTitle === 'string' && settings.pageTitle.trim()) {
