@@ -1,9 +1,12 @@
 {
   "manifest_version": 3,
   "name": "起始页书签桥接",
-  "version": "1.0.0",
-  "description": "把 Chrome 原生书签实时同步到自托管起始页（个人起始页）。",
-  "permissions": ["bookmarks"],
+  "version": "1.1.0",
+  "description": "把 Chrome 原生书签实时同步到自托管起始页，并直接接管新标签页（无二次跳转）。",
+  "permissions": ["bookmarks", "storage"],
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
   "background": {
     "service_worker": "background.js"
   },
@@ -11,11 +14,12 @@
     {
       "matches": [
         "http://localhost/*",
-        "http://127.0.0.1/*"
+        "http://127.0.0.1/*",
+        "http://192.168.10.50/*"
       ],
       "js": ["content.js"],
       "run_at": "document_idle",
-      "all_frames": false
+      "all_frames": true
     }
   ],
   "action": {

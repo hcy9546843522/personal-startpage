@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="zh-CN" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -65,13 +65,17 @@ html[data-theme="dark"] {
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+/* 首屏兜底：CSS 生效前、壁纸未解码前的极端瞬间也画深色底，杜绝刺眼白屏 */
+html { background-color: #0e121b; }
 body {
   min-height: 100vh;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   font-size: 15px;
   line-height: 1.5;
   color: var(--text);
-  background-color: var(--bg);
+  /* 深色兜底：head 脚本会在 body 解析前把 --page-bg 指向 --bg，
+     因此正常加载时仍是主题色；只有脚本未执行等极端情况才露出 #0e121b 深色底 */
+  background-color: var(--page-bg, #0e121b);
   -webkit-font-smoothing: antialiased;
   transition: background-color .25s ease, color .25s ease;
 }
@@ -89,6 +93,8 @@ body::after {
   position: fixed;
   inset: 0;
   z-index: -3;
+  /* 首屏快照壁纸：head 内联脚本先写入 --boot-wall，body 解析到这一层就立即出图 */
+  background-image: var(--boot-wall, none);
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
@@ -2854,6 +2860,124 @@ input[type="range"].slider {
   white-space: nowrap;
 }
 </style>
+<script>
+/* ==================================================================
+ * 首屏即时渲染（v13）
+ * 在解析 body 之前同步读取 localStorage 快照，把主题、壁纸、
+ * 主色调与页面标题一次性写进 <html>，做到 0 帧白屏、0 等待出图。
+ * 主脚本稍后照常向 /api/config 等拉最新数据，有变化再静默覆盖。
+ * ================================================================== */
+(function () {
+  var CACHE_KEY = 'startpage_boot_cache';
+  var DARK_QUERY = '(prefers-color-scheme: dark)';
+
+  function readCache() {
+    try {
+      var raw = window.localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** 与主脚本 applyPalette 同源的色相推导，保证快照配色与真实配色一致。 */
+  function rgbToHsl(r, g, b) {
+    var rn = r / 255;
+    var gn = g / 255;
+    var bn = b / 255;
+    var max = Math.max(rn, gn, bn);
+    var min = Math.min(rn, gn, bn);
+    var l = (max + min) / 2;
+    var delta = max - min;
+    var h = 0;
+    var s = 0;
+    if (delta > 0.00001) {
+      s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+      if (max === rn) h = ((gn - bn) / delta + (gn < bn ? 6 : 0)) / 6;
+      else if (max === gn) h = ((bn - rn) / delta + 2) / 6;
+      else h = ((rn - gn) / delta + 4) / 6;
+    }
+    return { h: h * 360, s: s, l: l };
+  }
+
+  function clampNumber(value, min, max, fallback) {
+    var num = Number(value);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(max, Math.max(min, num));
+  }
+
+  var cache = readCache();
+  var root = document.documentElement;
+
+  // 0) 无论有没有快照，先把主题定下来：
+  //    无快照（首次访问）时按系统深浅色走，且 html 的底色是 #0e121b，
+  //    所以最坏情况也只会看到深色底，绝不会闪一下刺眼白屏。
+  var settings = (cache && cache.config && cache.config.settings) || {};
+  var mode = settings.theme === 'dark' || settings.theme === 'light' || settings.theme === 'auto'
+    ? settings.theme
+    : 'auto';
+  var dark = mode === 'auto'
+    ? (window.matchMedia && window.matchMedia(DARK_QUERY).matches)
+    : mode === 'dark';
+  root.setAttribute('data-theme', dark ? 'dark' : 'light');
+  // body 的深色兜底变量在此接管为真实主题底色（此刻 body 尚未解析，无过渡、无闪烁）
+  root.style.setProperty('--page-bg', 'var(--bg)');
+
+  // 1) 标题：标签页标题在首帧就正确，不出现「我的起始页」跳变
+  if (typeof settings.pageTitle === 'string' && settings.pageTitle.trim()) {
+    document.title = settings.pageTitle.trim();
+  }
+
+  if (!cache) return;
+
+  // 2) 壁纸与护眼参数：走 CSS 变量，bgLayer 一解析出来就是成品画面
+  //    URL 推导必须与主脚本 wallpaperProxyUrl 完全一致，否则首帧图片会被换成另一个
+  //    地址而重新下载，白白丢掉「秒出图」的效果。
+  function proxyUrl(raw) {
+    var text = typeof raw === 'string' ? raw.trim() : '';
+    if (!text) return '';
+    if (/^data:/i.test(text)) return text;
+    if (text.indexOf('/api/wallpaper/image?') === 0) return text;
+    if (text.charAt(0) === '/' && text.charAt(1) !== '/') return text;
+    if (!/^https?:\/\//i.test(text)) return '';
+    return '/api/wallpaper/image?url=' + encodeURIComponent(text);
+  }
+
+  var bg = settings.background || {};
+  var wallUrl = '';
+  if (typeof cache.wallpaperUrl === 'string' && cache.wallpaperUrl) wallUrl = cache.wallpaperUrl;
+  else if (bg.mode === 'wallpaper' || bg.mode === 'image') wallUrl = String(bg.value || '').trim();
+
+  root.style.setProperty('--wall-blur', clampNumber(bg.blur, 0, 30, 6) + 'px');
+  root.style.setProperty('--wall-dim', String(clampNumber(bg.dim, 0, 85, 20) / 100));
+  if (wallUrl) {
+    var resolved = proxyUrl(wallUrl) || wallUrl.replace(/["\\]/g, '');
+    if (resolved) root.style.setProperty('--boot-wall', 'url("' + resolved.replace(/["\\]/g, '') + '")');
+  } else if (bg.mode === 'gradient' && bg.value) {
+    root.style.setProperty('--boot-wall', String(bg.value));
+  }
+
+  // 3) 主色调：壁纸取色结果直接复用，卡片边框与强调色首帧即为终态
+  var palette = cache.palette;
+  if (palette && Number.isFinite(palette.r) && Number.isFinite(palette.g) && Number.isFinite(palette.b)) {
+    var hsl = rgbToHsl(palette.r, palette.g, palette.b);
+    var lightness = dark
+      ? clampNumber(hsl.l, 0.58, 0.76, 0.66)
+      : clampNumber(hsl.l, 0.24, 0.44, 0.36);
+    var saturation = clampNumber(hsl.s, 0.42, 0.88, 0.6);
+    var hue = Math.round(hsl.h);
+    var satPct = Math.round(saturation * 100);
+    var lightPct = Math.round(lightness * 100);
+    root.style.setProperty('--accent', 'hsl(' + hue + ' ' + satPct + '% ' + lightPct + '%)');
+    root.style.setProperty('--accent-soft', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .16)');
+    root.style.setProperty('--glow-1', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .17)');
+    root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(saturation * 82) + '%, ' + lightPct + '%, .11)');
+    root.style.setProperty('--wall-tint', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .22)');
+  }
+})();
+</script>
 </head>
 <body>
 <div id="bgLayer"></div>
@@ -3131,6 +3255,135 @@ function el(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+
+/* -------------------- 首屏快照（localStorage 缓存） -------------------- */
+
+/**
+ * 首屏快照：把最近一次成功取到的完整状态落到 localStorage。
+ * 下次打开页面时，head 内联脚本与本文件都会先读这份快照把画面铺好，
+ * 后台再异步拉最新数据，有变化才静默覆盖 —— 打开新标签页感受不到等待。
+ *
+ * 说明：后端 /api/config 返回的 Cookie 已脱敏（见 server.js maskCookie），
+ * 因此快照里不含任何明文凭据。
+ */
+const BOOT_CACHE_KEY = 'startpage_boot_cache';
+const BOOT_CACHE_VERSION = 2;
+/** 写盘节流：一秒内多次数据变更只落一次盘 */
+const BOOT_CACHE_FLUSH_DELAY = 400;
+
+function emptyBootCache() {
+  return {
+    v: BOOT_CACHE_VERSION,
+    savedAt: 0,
+    config: null,
+    wallpaperUrl: '',
+    palette: null,
+    weather: {},
+    bilibili: {},
+    rss: {}
+  };
+}
+
+function readBootCache() {
+  const base = emptyBootCache();
+  try {
+    const raw = window.localStorage.getItem(BOOT_CACHE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || parsed.v !== BOOT_CACHE_VERSION) return base;
+    const merge = function (name) {
+      const value = parsed[name];
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    };
+    return {
+      v: BOOT_CACHE_VERSION,
+      savedAt: Number(parsed.savedAt) || 0,
+      config: parsed.config && typeof parsed.config === 'object' ? parsed.config : null,
+      wallpaperUrl: typeof parsed.wallpaperUrl === 'string' ? parsed.wallpaperUrl : '',
+      palette: parsed.palette && typeof parsed.palette === 'object' ? parsed.palette : null,
+      weather: merge('weather'),
+      bilibili: merge('bilibili'),
+      rss: merge('rss')
+    };
+  } catch (err) {
+    // 隐私模式 / 缓存被手动清空 / JSON 损坏：安静降级为无快照
+    return base;
+  }
+}
+
+let bootCache = readBootCache();
+let bootCacheTimer = null;
+
+/** 快照里按组件 id 存列表数据，避免多个同类卡片互相覆盖。 */
+function readBootEntry(kind, key) {
+  const bucket = bootCache[kind];
+  if (!bucket || typeof bucket !== 'object') return null;
+  const entry = bucket[key];
+  return entry && typeof entry === 'object' ? entry : null;
+}
+
+/** 合并写入并节流落盘；weather/bilibili/rss 按组件 id 浅合并，其余字段整体替换。 */
+function patchBootCache(patch) {
+  if (!patch || typeof patch !== 'object') return;
+  Object.keys(patch).forEach(function (key) {
+    const value = patch[key];
+    if (key === 'weather' || key === 'bilibili' || key === 'rss') {
+      if (!value || typeof value !== 'object') return;
+      bootCache[key] = Object.assign({}, bootCache[key], value);
+      return;
+    }
+    if (key === 'config') {
+      // 快照落 localStorage，绝不能存明文 Cookie：只保留脱敏串与布尔标记
+      if (!value || typeof value !== 'object') return;
+      const safe = clone(value);
+      if (safe.global) {
+        const rawCookie = String(value.global.bilibiliCookie || '');
+        const alreadyMasked = isMaskedCookie(rawCookie);
+        safe.global.bilibiliCookie = maskCookie(rawCookie);
+        // 已是掩码时说明明文在后端，沿用后端算好的标记，避免启动时指纹不一致而重绘
+        safe.global.hasCookie = alreadyMasked && typeof value.global.hasCookie === 'boolean'
+          ? value.global.hasCookie
+          : Boolean(rawCookie.trim());
+        safe.global.hasSessData = alreadyMasked && typeof value.global.hasSessData === 'boolean'
+          ? value.global.hasSessData
+          : hasSessData(rawCookie);
+      }
+      bootCache.config = safe;
+      return;
+    }
+    if (value !== undefined) bootCache[key] = value;
+  });
+  if (bootCacheTimer) return;
+  bootCacheTimer = window.setTimeout(flushBootCache, BOOT_CACHE_FLUSH_DELAY);
+}
+
+function flushBootCache() {
+  if (bootCacheTimer) {
+    window.clearTimeout(bootCacheTimer);
+    bootCacheTimer = null;
+  }
+  bootCache.savedAt = Date.now();
+  try {
+    window.localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(bootCache));
+    return;
+  } catch (err) {
+    // 配额溢出：先丢掉体积最大的列表数据（下次会重新拉取），保住配置与壁纸
+    bootCache.bilibili = {};
+    bootCache.rss = {};
+    bootCache.weather = {};
+    try {
+      window.localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(bootCache));
+    } catch (ignored) {
+      // 仍然写不进去（隐私模式等）：放弃缓存，功能不受影响
+    }
+  }
+}
+
+// 关标签页/切后台时把待写数据立即落盘，保证下一次打开拿到的是最新画面
+window.addEventListener('pagehide', flushBootCache);
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'hidden') flushBootCache();
+});
 
 /* ------------------------ 高度自适应列表截断 ------------------------ */
 
@@ -3583,6 +3836,9 @@ function normalizeConfig(raw) {
 /* ================================================================== */
 
 const state = {
+  // 先放内置默认值占位；快照配置在 init() 开头归一化后再覆盖。
+  // 这里不能直接 normalizeConfig(bootCache.config)：它依赖的 clampCols/MAX_COLS 等
+  // 常量声明在本文件更后面，在此调用会触发 TDZ 报错，导致整个脚本中断。
   config: cloneFallback(),
   drawerOpen: false,
   saveTimer: null,
@@ -4950,6 +5206,8 @@ registerWidget('bilibili_live', {
     let mounted = true;
     // 当前信息密度档位（xs/sm 单行胶囊，md 标题+时长，lg 加封面）
     let tier = 'md';
+    // 快照键：每个卡片独立存一份，多张直播卡互不覆盖
+    const bootKey = widget.id;
 
     function showState(text, withAction) {
       listNode.textContent = '';
@@ -5120,12 +5378,19 @@ registerWidget('bilibili_live', {
         } else if (payload.status === 'error') {
           showState(payload.message || 'B 站接口返回错误', false);
         } else if (payload.status === 'ok') {
-          renderList(Array.isArray(payload.list) ? payload.list : []);
+          const list = Array.isArray(payload.list) ? payload.list : [];
+          renderList(list);
+          // 成功结果进快照，供下次首屏 0 延迟铺开
+          const snapshot = {};
+          snapshot[bootKey] = { list: list, at: Date.now() };
+          patchBootCache({ bilibili: snapshot });
         } else {
           showState('未知响应状态：' + String(payload.status), false);
         }
       } catch (err) {
-        showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        // 已有内容（可能是首屏快照）时不覆盖成错误提示，避免闪一下；只在空白时提示
+        if (!rows.length) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        else console.warn('[直播] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
       } finally {
         loading = false;
         refreshBtn.disabled = false;
@@ -5135,6 +5400,12 @@ registerWidget('bilibili_live', {
     }
 
     refreshBtn.addEventListener('click', function () { load(true); });
+
+    // 首屏：有快照就先把上次的直播列表铺出来（0 等待），随后 load(false) 静默校准
+    const bootLive = readBootEntry('bilibili', bootKey);
+    if (bootLive && Array.isArray(bootLive.list) && bootLive.list.length) {
+      renderList(bootLive.list);
+    }
 
     load(false);
 
@@ -5609,6 +5880,8 @@ registerWidget('rss_feed', {
     // 上次实际生效的配置指纹：update() 收到的是被就地改写的同一个 config 对象，
     // 只能和「已生效的快照」比较，否则永远判定为无变化
     let applied = configKey(widget.config || {});
+    // 快照键：每张订阅卡独立存一份
+    const bootKey = widget.id;
 
     function configKey(cfg) {
       return JSON.stringify({
@@ -5706,8 +5979,14 @@ registerWidget('rss_feed', {
           throw new Error((payload && payload.error) || ('HTTP ' + response.status));
         }
         renderItems(Array.isArray(payload.items) ? payload.items : []);
+        // 成功结果连同订阅地址一起进快照，换源后不会误用旧文章
+        const snapshot = {};
+        snapshot[bootKey] = { items: Array.isArray(payload.items) ? payload.items : [], url: url, at: Date.now() };
+        patchBootCache({ rss: snapshot });
       } catch (err) {
-        showState('读取失败：' + (err && err.message ? err.message : '网络异常'));
+        // 有列表在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
+        if (listNode.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'));
+        else console.warn('[订阅] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
       } finally {
         loading = false;
         refreshBtn.disabled = false;
@@ -5716,6 +5995,13 @@ registerWidget('rss_feed', {
     }
 
     refreshBtn.addEventListener('click', function () { load(true); });
+
+    // 首屏：快照里的订阅地址与当前一致才铺，避免换源后闪一下旧文章
+    const bootFeed = readBootEntry('rss', bootKey);
+    if (bootFeed && Array.isArray(bootFeed.items) && bootFeed.items.length
+      && bootFeed.url === String((widget.config || {}).url || '').trim()) {
+      renderItems(bootFeed.items);
+    }
 
     load(false);
 
@@ -8108,6 +8394,8 @@ registerWidget('weather', {
     let loading = false;
     let timer = null;
     let mounted = true;
+    // 快照键：每张天气卡独立存一份
+    const bootKey = widget.id;
     // 未来几天网格的高度截断器（每次重绘后重建）
     let daysFitter = null;
 
@@ -8337,9 +8625,15 @@ registerWidget('weather', {
           showState(payload.error || '天气获取失败', true);
         } else {
           render(payload);
+          // 成功结果连同城市一起进快照，下次首屏直接出天气
+          const snapshot = {};
+          snapshot[bootKey] = { city: city, data: payload, at: Date.now() };
+          patchBootCache({ weather: snapshot });
         }
       } catch (err) {
-        showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        // 已有天气在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
+        if (main.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        else console.warn('[天气] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
       } finally {
         loading = false;
         refreshBtn.disabled = false;
@@ -8348,6 +8642,12 @@ registerWidget('weather', {
     }
 
     refreshBtn.addEventListener('click', function () { load(true); });
+
+    // 首屏：快照城市与当前一致才直接画，避免换城市后闪一下旧天气
+    const bootWeather = readBootEntry('weather', bootKey);
+    if (bootWeather && bootWeather.data && bootWeather.city === city) {
+      render(bootWeather.data);
+    }
 
     load(false);
 
@@ -8502,6 +8802,8 @@ function applyPalette(rgb) {
   root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(saturation * 82) + '%, ' + Math.round(lightness * 100) + '%, .11)');
   root.style.setProperty('--wall-tint', 'hsla(' + hue + ', ' + Math.round(saturation * 100) + '%, ' + Math.round(lightness * 100) + '%, .22)');
   dom.bgTint.style.opacity = state.config.settings.background.tint ? '1' : '0';
+  // 取色结果进快照：下次开新标签页首帧即为同一套配色，不再有「先蓝后橙」的跳变
+  patchBootCache({ palette: { r: rgb.r, g: rgb.g, b: rgb.b } });
 }
 
 /** 撤销取色覆盖，回到主题自身配色。 */
@@ -8512,6 +8814,7 @@ function clearPalette() {
     root.style.removeProperty(name);
   });
   dom.bgTint.style.opacity = '0';
+  patchBootCache({ palette: null });
 }
 
 /**
@@ -8576,6 +8879,8 @@ function applyWallpaper(url, persist) {
   state.wallpaperUrl = String(url || '');
   dom.bgLayer.style.backgroundColor = '';
   dom.bgLayer.style.backgroundImage = proxy ? 'url("' + proxy.replace(/["\\]/g, '') + '")' : '';
+  // 当前壁纸进快照：下次新标签页在 head 脚本里就直接铺图，不等 /api/config
+  patchBootCache({ wallpaperUrl: state.wallpaperUrl });
 
   if (persist) {
     bg.mode = 'wallpaper';
@@ -8632,6 +8937,7 @@ function applyBackground() {
   // 其余模式：撤销取色覆盖，回到主题配色
   clearPalette();
   state.wallpaperUrl = '';
+  patchBootCache({ wallpaperUrl: '' });
 
   if (bg.mode === 'gradient' && raw) {
     dom.bgLayer.style.backgroundImage = raw;
@@ -9628,6 +9934,8 @@ async function flushSave() {
       refreshWidgetsOfType('bilibili_live', 'global');
     }
     setSaveStatus('saved');
+    // 保存成功即刷新首屏快照：下次打开新标签页拿到的就是刚改好的布局与外观
+    patchBootCache({ config: state.config });
   } catch (err) {
     setSaveStatus('error', err && err.message ? err.message : '网络异常');
   } finally {
@@ -11989,24 +12297,69 @@ async function loadConfig() {
     state.config = normalizeConfig(payload);
     return true;
   } catch (err) {
-    state.config = cloneFallback();
-    showToast('读取配置失败，已使用内置默认配置：' + (err && err.message ? err.message : '未知错误'), 'error');
+    // 有快照时画面已经是快照那套配置：状态跟着回滚，避免后续编辑把服务端覆盖成默认值
+    state.config = bootCache.config ? normalizeConfig(bootCache.config) : cloneFallback();
+    showToast('读取配置失败，已沿用上次快照：' + (err && err.message ? err.message : '未知错误'), 'error');
     return false;
   }
 }
 
+/** 配置指纹：判断后台拉回的最新配置是否与已画面一致，一致就不重绘，避免闪动。 */
+function configFingerprint(cfg) {
+  if (!cfg) return '';
+  try {
+    return JSON.stringify({
+      settings: cfg.settings,
+      global: {
+        refresh: cfg.global ? cfg.global.bilibiliRefreshSec : 0,
+        hasCookie: cfg.global ? cfg.global.hasCookie : false,
+        hasSessData: cfg.global ? cfg.global.hasSessData : false,
+        cookie: cfg.global ? cfg.global.bilibiliCookie : ''
+      },
+      widgets: (cfg.widgets || []).map(function (widget) {
+        return [widget.id, widget.type, widget.title, widget.x, widget.y, widget.w, widget.h, widget.config];
+      })
+    });
+  } catch (err) {
+    return '';
+  }
+}
+
 async function init() {
+  // 快照配置在此刻归一化：此时 clampCols/MAX_COLS 等常量均已初始化（见 state 处的注释）
+  if (bootCache.config) state.config = normalizeConfig(bootCache.config);
+
   bindGlobalEvents();
   watchOverlayScrollLock();
   watchCardScrollContain();
   bindBookmarkBridge();
-  await loadConfig();
+
+  /* ---- 第一阶段：0 等待出画面 ----
+   * 配置早在脚本执行时就已由 localStorage 快照（或内置默认）填好，
+   * 这里不再 await 任何网络请求，直接铺完壁纸、主题、标题和全部卡片。 */
+  const painted = configFingerprint(state.config);
   applyTheme();
   applyPageTitle();
   applyBackground();
+  // 壁纸已交给 bgLayer 的 inline 样式，撤掉 head 脚本的兜底变量，
+  // 否则后续切到「无壁纸」时旧图会从 CSS 变量里重新露出来
+  document.documentElement.style.removeProperty('--boot-wall');
   renderAll();
   startTicker();
   setSaveStatus('idle');
+
+  /* ---- 第二阶段：后台静默校准 ----
+   * 拉最新配置，只有真的和画面不同才重绘；顺带把这份配置写回快照。 */
+  const ok = await loadConfig();
+  if (!ok) return;
+  patchBootCache({ config: state.config });
+  if (configFingerprint(state.config) === painted) return;
+
+  applyTheme();
+  applyPageTitle();
+  applyBackground();
+  document.documentElement.style.removeProperty('--boot-wall');
+  renderAll();
 }
 
 init();
