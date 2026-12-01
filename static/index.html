@@ -856,6 +856,25 @@ body.is-editing .card[data-type="quick_links"] {
   transition: color .16s ease, border-color .16s ease;
 }
 .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
+/* v15：后台静默同步完成后的轻微提示——按钮呼吸一次，不弹全局 toast。
+   只动 opacity / transform，不参与布局，因此卡片高度与截断结果完全不受影响。 */
+.mini-btn.is-syncing {
+  animation: silent-refresh-pulse .8s ease-in-out;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+@keyframes silent-refresh-pulse {
+  0%   { transform: scale(1);    opacity: 1; }
+  45%  { transform: scale(0.9);  opacity: .55; }
+  100% { transform: scale(1);    opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-btn.is-syncing {
+    animation: none;
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+}
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: clamp(1px, 1.2cqw, 6px); text-align: center; }
 .cal-dow { padding: 4px 0 6px; font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .cal-day {
@@ -3640,6 +3659,279 @@ function attachListFitter(host, list, options) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* v15：按需局部静默刷新调度器                                          */
+/*                                                                     */
+/* 只有真正联网取数的四类组件参与轮询，纯本地组件一律不联网：            */
+/*   bilibili_live  默认 60 秒                                          */
+/*   weather        默认 1200 秒（20 分钟）                             */
+/*   rss_feed       默认 900 秒（15 分钟）                              */
+/*   universal_http 默认 0（关闭），仅数据展示模式参与                   */
+/*                                                                     */
+/* 每个组件一个独立定时器，间隔取组件「参数设置」里的 refreshSec，       */
+/* 0 表示关闭。标签页切到后台时全部暂停，切回来对已超期的组件并发补刷。  */
+/* ------------------------------------------------------------------ */
+
+/** 各组件的出厂刷新间隔（秒）；不在表里的类型 = 纯本地组件，永不联网。 */
+const SILENT_REFRESH_DEFAULTS = {
+  bilibili_live: 60,
+  weather: 1200,
+  rss_feed: 900,
+  universal_http: 0
+};
+/** 允许的最小间隔，避免手填 1 秒打爆接口 */
+const SILENT_REFRESH_MIN = 10;
+/** 允许的最大间隔（一天），再大就没意义了 */
+const SILENT_REFRESH_MAX = 86400;
+/** 静默同步完成后按钮提示的时长 */
+const SILENT_REFRESH_PULSE_MS = 800;
+/** 连续失败时最长退避到周期的几倍 */
+const SILENT_REFRESH_BACKOFF_MAX = 4;
+
+function silentRefreshClamp(sec) {
+  const num = Number(sec);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(SILENT_REFRESH_MAX, Math.max(SILENT_REFRESH_MIN, Math.round(num)));
+}
+
+/**
+ * 某个卡片的自动刷新间隔（秒）。
+ * @returns {number|null} 0 = 用户关闭；null = 该类型不参与轮询
+ */
+function refreshIntervalOf(widget) {
+  if (!widget || !widget.type) return null;
+  const fallback = SILENT_REFRESH_DEFAULTS[widget.type];
+  if (fallback === undefined) return null;
+  const cfg = widget.config && typeof widget.config === 'object' ? widget.config : {};
+
+  if (widget.type === 'universal_http') {
+    // 动作触发模式只在点按钮时执行，不轮询
+    if ((cfg.mode || 'data') !== 'data') return null;
+    return silentRefreshClamp(cfg.pollSec);
+  }
+
+  // B 站：卡片自己的 refreshSec 优先（设置里可改，0 关闭），
+  // 没单独设置时按出厂默认 60 秒。全局 bilibiliRefreshSec 只用于后端缓存时长，不参与轮询。
+  if (widget.type === 'bilibili_live') {
+    const own = Number(cfg.refreshSec);
+    return Number.isFinite(own) ? silentRefreshClamp(own) : fallback;
+  }
+
+  const sec = Number(cfg.refreshSec);
+  return Number.isFinite(sec) ? silentRefreshClamp(sec) : fallback;
+}
+
+const silentRefresh = (function () {
+  /** widgetId -> job */
+  const jobs = new Map();
+  let listening = false;
+
+  function isHidden() {
+    return typeof document !== 'undefined' && document.hidden === true;
+  }
+
+  /** 卡片右上角按钮轻微呼吸一次，告诉用户「已经在后台同步过了」。 */
+  function pulse(job) {
+    const btn = job.button;
+    if (!btn || !btn.isConnected || !btn.classList) return;
+    btn.classList.remove('is-syncing');
+    // 读一次 offsetWidth 强制重排，让连续两次同步都能重新播放动画
+    void btn.offsetWidth;
+    btn.classList.add('is-syncing');
+    if (job.pulseTimer) window.clearTimeout(job.pulseTimer);
+    job.pulseTimer = window.setTimeout(function () {
+      btn.classList.remove('is-syncing');
+      job.pulseTimer = null;
+    }, SILENT_REFRESH_PULSE_MS);
+  }
+
+  function clearTimer(job) {
+    if (job.timer) {
+      window.clearTimeout(job.timer);
+      job.timer = null;
+    }
+  }
+
+  /** 按当前间隔排下一次；不可见或已关闭时只清定时器、不排队。 */
+  function arm(job) {
+    clearTimer(job);
+    if (job.destroyed) return;
+    if (isHidden()) return;      // 后台标签页：整体暂停，切回时统一补刷
+    const sec = Number(job.interval);
+    if (!Number.isFinite(sec) || sec <= 0) return;
+    job.timer = window.setTimeout(function () {
+      job.timer = null;
+      fire(job);
+    }, Math.max(1000, Math.round(sec * 1000 * job.backoff)));
+  }
+
+  /**
+   * 触发一次静默刷新。
+   * run() 的返回值约定：true 成功 / false 失败 / 'skip' 无需刷新（如未配置地址）。
+   */
+  async function fire(job) {
+    if (job.destroyed || job.running) return;
+    if (isHidden()) { arm(job); return; }
+    job.running = true;
+    let outcome = false;
+    try {
+      outcome = await job.run();
+    } catch (err) {
+      console.warn('[静默刷新] ' + job.id + ' 刷新失败：', err && err.message ? err.message : err);
+      outcome = false;
+    } finally {
+      job.running = false;
+    }
+    if (job.destroyed) return;
+
+    if (outcome === 'skip') {
+      job.backoff = 1;
+    } else if (outcome === true) {
+      job.lastAt = Date.now();
+      job.failCount = 0;
+      job.backoff = 1;
+      pulse(job);
+    } else {
+      job.failCount += 1;
+      // 第一次失败就退到 2 倍周期，之后指数增长，封顶 4 倍
+      job.backoff = Math.min(SILENT_REFRESH_BACKOFF_MAX, Math.pow(2, job.failCount));
+    }
+    arm(job);
+  }
+
+  function register(widgetId, options) {
+    if (!widgetId) return null;
+    const opts = options || {};
+    const prev = jobs.get(widgetId);
+    if (prev) {
+      prev.widget = opts.widget || prev.widget;
+      if (typeof opts.run === 'function') prev.run = opts.run;
+      if (opts.button) prev.button = opts.button;
+      prev.interval = refreshIntervalOf(prev.widget);
+      arm(prev);
+      return prev;
+    }
+    const job = {
+      id: widgetId,
+      widget: opts.widget || null,
+      run: opts.run,
+      button: opts.button || null,
+      interval: refreshIntervalOf(opts.widget),
+      lastAt: 0,          // 0 = 从未成功同步过
+      failCount: 0,
+      backoff: 1,
+      running: false,
+      destroyed: false,
+      timer: null,
+      pulseTimer: null
+    };
+    jobs.set(widgetId, job);
+    arm(job);
+    return job;
+  }
+
+  /** 卡片被删除 / 重建时调用：清掉定时器与提示动画。 */
+  function unregister(widgetId) {
+    const job = jobs.get(widgetId);
+    if (!job) return;
+    job.destroyed = true;
+    clearTimer(job);
+    if (job.pulseTimer) window.clearTimeout(job.pulseTimer);
+    if (job.button && job.button.classList) job.button.classList.remove('is-syncing');
+    jobs.delete(widgetId);
+  }
+
+  /** 配置变化（改了间隔、切了模式）：重算间隔，变了就重新计时。 */
+  function refit(widget) {
+    if (!widget || !widget.id) return;
+    const job = jobs.get(widget.id);
+    if (!job) return;
+    job.widget = widget;
+    const next = refreshIntervalOf(widget);
+    if (next !== job.interval) {
+      job.interval = next;
+      arm(job);
+    }
+  }
+
+  /** 组件手动刷新成功后告知调度器，避免刚刷完又立刻补刷一次。 */
+  function markSuccess(widgetId) {
+    const job = jobs.get(widgetId);
+    if (!job) return;
+    job.lastAt = Date.now();
+    job.failCount = 0;
+    job.backoff = 1;
+    arm(job);
+  }
+
+  /** 切回前台：超期的并发补刷，没超期的重新计时。 */
+  function catchUpAll() {
+    const now = Date.now();
+    jobs.forEach(function (job) {
+      if (job.destroyed) return;
+      job.interval = refreshIntervalOf(job.widget);
+      const sec = Number(job.interval);
+      if (!Number.isFinite(sec) || sec <= 0) { arm(job); return; }
+      const overdue = !job.lastAt || now - job.lastAt >= sec * 1000;
+      if (overdue) fire(job);
+      else arm(job);
+    });
+  }
+
+  function start() {
+    if (listening) return;
+    listening = true;
+    document.addEventListener('visibilitychange', function () {
+      if (isHidden()) {
+        // 后台 / 锁屏：全部暂停，不产生无效请求
+        jobs.forEach(clearTimer);
+      } else {
+        catchUpAll();
+      }
+    });
+    // 关标签页时清干净，避免残留定时器
+    window.addEventListener('pagehide', function () {
+      jobs.forEach(clearTimer);
+    });
+    // 从 bfcache 返回时不会触发 visibilitychange，必须自己补一轮排程，否则永远不再刷新
+    window.addEventListener('pageshow', function (event) {
+      if (event && event.persisted) catchUpAll();
+    });
+  }
+
+  /** 供诊断/测试使用 */
+  function snapshot() {
+    const out = [];
+    jobs.forEach(function (job) {
+      out.push({
+        id: job.id,
+        type: job.widget ? job.widget.type : null,
+        interval: job.interval,
+        lastAt: job.lastAt,
+        backoff: job.backoff,
+        running: job.running
+      });
+    });
+    return out;
+  }
+
+  return {
+    start: start,
+    register: register,
+    unregister: unregister,
+    refit: refit,
+    markSuccess: markSuccess,
+    catchUpAll: catchUpAll,
+    pulse: function (widgetId) {
+      const job = jobs.get(widgetId);
+      if (job) pulse(job);
+    },
+    snapshot: snapshot
+  };
+})();
+
+if (typeof window !== 'undefined') window.silentRefresh = silentRefresh;
+
 function fmtDateTime(ts) {
   const d = new Date(ts);
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
@@ -3824,6 +4116,16 @@ function normalizeConfig(raw) {
     }
     if (widget.type === 'weather' && typeof widget.config.city !== 'string') {
       widget.config.city = '';
+    }
+    // v15：参与静默刷新的卡片统一校验间隔字段（0 = 关闭；空值不写死，走该类型出厂默认）
+    // universal_http 用的是 pollSec，在下面单独校验
+    if (widget.type !== 'universal_http' && SILENT_REFRESH_DEFAULTS[widget.type] !== undefined) {
+      const raw = widget.config.refreshSec;
+      if (raw === undefined || raw === null || raw === '') {
+        delete widget.config.refreshSec;
+      } else {
+        widget.config.refreshSec = silentRefreshClamp(Number(raw));
+      }
     }
     if (widget.type === 'universal_http') {
       // v8：动作按钮组 —— 缺失或非法时归一化，旧版单 url/method 配置在动作模式下落成 actions[0]
@@ -4026,7 +4328,8 @@ function defaultWidget(type) {
     return { id: uid('w'), type: 'calendar', title: '日历与时钟', w: 12, h: 16, colSpan: 1, config: {} };
   }
   if (type === 'bilibili_live') {
-    return { id: uid('w'), type: 'bilibili_live', title: 'B站关注直播', w: 12, h: 16, colSpan: 1, config: {} };
+    // v15：卡片自带刷新间隔，默认 60 秒（0 关闭），不再依赖全局缓存时长
+    return { id: uid('w'), type: 'bilibili_live', title: 'B站关注直播', w: 12, h: 16, colSpan: 1, config: { refreshSec: 60 } };
   }
   if (type === 'custom_embed') {
     return {
@@ -4081,7 +4384,8 @@ function defaultWidget(type) {
       w: 8,
       h: 14,
       colSpan: 1,
-      config: { city: '' }
+      // v15：默认静默刷新 20 分钟（0 表示关闭）
+      config: { city: '', refreshSec: 1200 }
     };
   }
   if (type === 'rss_feed') {
@@ -5237,7 +5541,6 @@ registerWidget('bilibili_live', {
     let rows = [];
     let loading = false;
     let lastResult = null;
-    let autoTimer = null;
     let mounted = true;
     // 当前信息密度档位（xs/sm 单行胶囊，md 标题+时长，lg 加封面）
     let tier = 'md';
@@ -5385,20 +5688,15 @@ registerWidget('bilibili_live', {
       });
     }
 
-    function scheduleAuto(seconds) {
-      window.clearTimeout(autoTimer);
-      if (!mounted) return;
-      const sec = Math.max(30, Number(seconds) || 120);
-      autoTimer = window.setTimeout(function () {
-        if (mounted) load(false);
-      }, sec * 1000);
-    }
-
+    // v15：自动刷新统一交给静默刷新调度器（默认 60 秒，参数设置里可改或关闭）
     async function load(force) {
-      if (loading || !mounted) return;
+      if (loading || !mounted) return 'skip';
       loading = true;
       refreshBtn.disabled = true;
       if (!rows.length) showState('正在读取关注直播…', false);
+
+      let ok = false;
+      let skip = false;
 
       try {
         const url = '/api/bilibili/live' + (force ? '?force=1' : '');
@@ -5410,31 +5708,46 @@ registerWidget('bilibili_live', {
 
         if (payload.status === 'no_cookie') {
           showState('还没有配置 B 站 Cookie，去设置里填一下就能看关注直播了。', true);
+          // 没配 Cookie 属于「无需刷新」，不该计入失败退避
+          skip = true;
         } else if (payload.status === 'error') {
           showState(payload.message || 'B 站接口返回错误', false);
+          ok = false;
         } else if (payload.status === 'ok') {
           const list = Array.isArray(payload.list) ? payload.list : [];
           renderList(list);
+          ok = true;
           // 成功结果进快照，供下次首屏 0 延迟铺开
           const snapshot = {};
           snapshot[bootKey] = { list: list, at: Date.now() };
           patchBootCache({ bilibili: snapshot });
         } else {
           showState('未知响应状态：' + String(payload.status), false);
+          ok = false;
         }
       } catch (err) {
         // 已有内容（可能是首屏快照）时不覆盖成错误提示，避免闪一下；只在空白时提示
         if (!rows.length) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
         else console.warn('[直播] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        ok = false;
       } finally {
         loading = false;
         refreshBtn.disabled = false;
-        const cfg = ctx.getConfig();
-        scheduleAuto(cfg && cfg.global ? cfg.global.bilibiliRefreshSec : 120);
       }
+
+      if (skip) return 'skip';
+      return ok;
     }
 
-    refreshBtn.addEventListener('click', function () { load(true); });
+    refreshBtn.addEventListener('click', function () {
+      // v15：手动刷新成功后同步给调度器（重排下一次、清零退避），并给一次 0.8s 按钮提示
+      Promise.resolve(load(true)).then(function (ok) {
+        if (ok === true) {
+          silentRefresh.markSuccess(widget.id);
+          silentRefresh.pulse(widget.id);
+        }
+      });
+    });
 
     // 首屏：有快照就先把上次的直播列表铺出来（0 等待），随后 load(false) 静默校准
     const bootLive = readBootEntry('bilibili', bootKey);
@@ -5443,6 +5756,13 @@ registerWidget('bilibili_live', {
     }
 
     load(false);
+
+    // v15：自动刷新交给静默刷新调度器（默认 60 秒，可在「参数设置」里改间隔或设为 0 关闭）
+    silentRefresh.register(widget.id, {
+      widget: current,
+      button: refreshBtn,
+      run: function () { return load(false); }
+    });
 
     return {
       el: root,
@@ -5459,18 +5779,21 @@ registerWidget('bilibili_live', {
       },
       update: function (next, reason) {
         current = next;
+        // 间隔可能被改过，让调度器重算一次
+        silentRefresh.refit(current);
         // 仅当 Cookie 变化或卡片参数变化时才重新拉取，避免无谓请求
         if (reason === 'global') load(false);
       },
       destroy: function () {
         mounted = false;
-        window.clearTimeout(autoTimer);
+        silentRefresh.unregister(widget.id);
         root.textContent = '';
       }
     };
   },
   editor: function (widget, ctx) {
     const wrap = el('div');
+    const cfg = widget.config;
     const info = el('p', 'form-hint', '');
     function paintInfo() {
       const global = state.config.global;
@@ -5484,6 +5807,28 @@ registerWidget('bilibili_live', {
     // Cookie 与刷新间隔直接内嵌在卡片设置里，不用再去全局设置里找
     wrap.appendChild(el('div', 'settings-group', 'B 站数据源'));
     wrap.appendChild(buildBiliGlobalFields());
+
+    // v15：卡片级静默刷新间隔——只控制本卡的轮询频率，与上面全局的「后端缓存时长」是两回事
+    const cardRefresh = el('input', 'input');
+    cardRefresh.type = 'number';
+    cardRefresh.min = '0';
+    cardRefresh.max = '86400';
+    cardRefresh.step = '10';
+    cardRefresh.value = String(Number.isFinite(Number(cfg.refreshSec)) ? Number(cfg.refreshSec) : 60);
+    cardRefresh.addEventListener('input', function () {
+      const value = Number(cardRefresh.value);
+      if (!Number.isFinite(value)) return;
+      cfg.refreshSec = Math.min(86400, Math.max(0, Math.round(value)));
+      // 立刻让调度器按新间隔重排，无需等卡片重建
+      silentRefresh.refit(widget);
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField(
+      '本卡自动刷新间隔（秒）',
+      cardRefresh,
+      '默认 60 秒，0 表示关闭自动刷新（只手动点「刷新」）。范围 0 或 10 ~ 86400。'
+    ));
+
     paintInfo();
     return wrap;
   }
@@ -5908,7 +6253,6 @@ registerWidget('rss_feed', {
     refreshBtn.title = '立即刷新订阅（忽略 15 分钟缓存）';
 
     let current = widget;
-    let timer = null;
     let mounted = true;
     let loading = false;
     let fitter = null;
@@ -5978,34 +6322,26 @@ registerWidget('rss_feed', {
       });
     }
 
-    function scheduleAuto() {
-      window.clearTimeout(timer);
-      if (!mounted) return;
-      const sec = Math.max(60, Number(current.config.refreshSec) || 900);
-      timer = window.setTimeout(function () {
-        if (mounted) load(false);
-      }, sec * 1000);
-    }
-
+    // v15：自动刷新交给静默刷新调度器（默认 900 秒，参数设置里可改或关闭）
     async function load(force) {
-      if (loading || !mounted) return;
+      if (loading || !mounted) return 'skip';
       const cfg = current.config || {};
       const url = String(cfg.url || '').trim();
-      window.clearTimeout(timer);
 
       if (!url) {
         showState('还没有填写订阅地址，点卡片右上角「参数设置」补上。');
-        return;
+        return 'skip';
       }
       if (!/^https?:\/\//i.test(url)) {
         showState('订阅地址必须以 http:// 或 https:// 开头。');
-        return;
+        return 'skip';
       }
 
       loading = true;
       refreshBtn.disabled = true;
       if (listNode.hidden) showState('正在读取订阅…');
 
+      let ok = false;
       try {
         const query = '/api/rss?url=' + encodeURIComponent(url) + '&limit=' + displayLimit() + (force ? '&force=1' : '');
         const response = await fetch(query, { cache: 'no-store' });
@@ -6018,18 +6354,28 @@ registerWidget('rss_feed', {
         const snapshot = {};
         snapshot[bootKey] = { items: Array.isArray(payload.items) ? payload.items : [], url: url, at: Date.now() };
         patchBootCache({ rss: snapshot });
+        ok = true;
       } catch (err) {
         // 有列表在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
         if (listNode.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'));
         else console.warn('[订阅] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        ok = false;
       } finally {
         loading = false;
         refreshBtn.disabled = false;
-        scheduleAuto();
       }
+      return ok;
     }
 
-    refreshBtn.addEventListener('click', function () { load(true); });
+    refreshBtn.addEventListener('click', function () {
+      // v15：手动刷新成功后同步给调度器，并给一次 0.8s 按钮提示
+      Promise.resolve(load(true)).then(function (ok) {
+        if (ok === true) {
+          silentRefresh.markSuccess(widget.id);
+          silentRefresh.pulse(widget.id);
+        }
+      });
+    });
 
     // 首屏：快照里的订阅地址与当前一致才铺，避免换源后闪一下旧文章
     const bootFeed = readBootEntry('rss', bootKey);
@@ -6040,6 +6386,13 @@ registerWidget('rss_feed', {
 
     load(false);
 
+    // v15：自动刷新交给静默刷新调度器（默认 15 分钟，可在「参数设置」里改间隔或设为 0 关闭）
+    silentRefresh.register(widget.id, {
+      widget: current,
+      button: refreshBtn,
+      run: function () { return load(false); }
+    });
+
     return {
       el: root,
       headAction: refreshBtn,
@@ -6049,6 +6402,8 @@ registerWidget('rss_feed', {
       },
       update: function (next) {
         current = next;
+        // 间隔可能被改过，让调度器重算一次
+        silentRefresh.refit(current);
         const after = configKey(current.config || {});
         if (after !== applied) {
           applied = after;
@@ -6057,7 +6412,7 @@ registerWidget('rss_feed', {
       },
       destroy: function () {
         mounted = false;
-        window.clearTimeout(timer);
+        silentRefresh.unregister(widget.id);
         dropFitter();
         root.textContent = '';
       }
@@ -6094,16 +6449,19 @@ registerWidget('rss_feed', {
 
     const refreshInput = el('input', 'input');
     refreshInput.type = 'number';
-    refreshInput.min = '60';
-    refreshInput.max = '7200';
-    refreshInput.value = String(Math.max(60, Number(cfg.refreshSec) || 900));
+    refreshInput.min = '0';
+    refreshInput.max = '86400';
+    refreshInput.step = '60';
+    refreshInput.value = String(Number.isFinite(Number(cfg.refreshSec)) ? Number(cfg.refreshSec) : 900);
     refreshInput.addEventListener('input', function () {
       const value = Number(refreshInput.value);
       if (!Number.isFinite(value)) return;
-      cfg.refreshSec = Math.min(7200, Math.max(60, Math.round(value)));
+      cfg.refreshSec = Math.min(86400, Math.max(0, Math.round(value)));
+      // v15：改完立刻通知调度器重排下一次，无需等卡片重绘
+      silentRefresh.refit(widget);
       ctx.notifyChange();
     });
-    wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '范围 60 ~ 7200，服务端另有 15 分钟缓存。'));
+    wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '默认 900（15 分钟），0 表示关闭自动刷新。服务端另有 15 分钟缓存。'));
 
     return wrap;
   }
@@ -6476,7 +6834,6 @@ registerWidget('universal_http', {
     refreshBtn.title = '立即执行一次请求';
 
     let current = widget;
-    let timer = null;
     let mounted = true;
     let loading = false;
     let fitter = null;
@@ -6594,10 +6951,9 @@ registerWidget('universal_http', {
     /* ---------------- 数据读取模式 ---------------- */
 
     async function send() {
-      if (loading || !mounted || mode() !== 'data') return;
+      if (loading || !mounted || mode() !== 'data') return 'skip';
       loading = true;
       refreshBtn.disabled = true;
-      window.clearTimeout(timer);
 
       let payload;
       try {
@@ -6606,21 +6962,25 @@ registerWidget('universal_http', {
         showState(err.message, 'error');
         loading = false;
         refreshBtn.disabled = false;
-        return;
+        // 配置不完整属于「无需刷新」，不计入失败退避
+        return 'skip';
       }
 
       if (!holder.querySelector('.uh-metrics')) showState('正在请求…');
 
+      let ok = false;
       try {
         renderDataResult(await postProxy(payload));
+        ok = true;
       } catch (err) {
         const message = err && err.message ? err.message : '网络异常';
         showState('请求失败：' + message, 'error');
+        ok = false;
       } finally {
         loading = false;
         refreshBtn.disabled = false;
-        scheduleAuto();
       }
+      return ok;
     }
 
     /* ---------------- 动作触发模式（v8：多按钮） ---------------- */
@@ -6773,18 +7133,7 @@ registerWidget('universal_http', {
       });
     }
 
-    function scheduleAuto() {
-      window.clearTimeout(timer);
-      if (!mounted || mode() !== 'data') return;
-      const sec = Number(current.config.pollSec) || 0;
-      if (sec <= 0) return;
-      timer = window.setTimeout(function () {
-        if (mounted) send();
-      }, Math.max(10, sec) * 1000);
-    }
-
     function render() {
-      window.clearTimeout(timer);
       dropFitter();
       holder.textContent = '';
 
@@ -6799,15 +7148,32 @@ registerWidget('universal_http', {
       send();
     }
 
-    refreshBtn.addEventListener('click', function () { send(); });
+    refreshBtn.addEventListener('click', function () {
+      // v15：手动执行成功后同步给调度器，并给一次 0.8s 按钮提示
+      Promise.resolve(send()).then(function (ok) {
+        if (ok === true) {
+          silentRefresh.markSuccess(widget.id);
+          silentRefresh.pulse(widget.id);
+        }
+      });
+    });
 
     render();
+
+    // v15：自动刷新交给静默刷新调度器（默认关闭 pollSec=0，可在「参数设置」里改间隔开启）
+    silentRefresh.register(widget.id, {
+      widget: current,
+      button: refreshBtn,
+      run: function () { return send(); }
+    });
 
     return {
       el: root,
       headAction: refreshBtn,
       update: function (next, reason) {
         current = next;
+        // 间隔或模式可能被改过，让调度器重算一次
+        silentRefresh.refit(current);
         const after = requestKey(current.config);
         const changed = after !== applied;
         if (changed) applied = after;
@@ -6815,7 +7181,7 @@ registerWidget('universal_http', {
       },
       destroy: function () {
         mounted = false;
-        window.clearTimeout(timer);
+        silentRefresh.unregister(widget.id);
         dropFitter();
         root.textContent = '';
       }
@@ -6939,6 +7305,8 @@ registerWidget('universal_http', {
       const value = Number(pollInput.value);
       if (!Number.isFinite(value)) return;
       cfg.pollSec = Math.min(3600, Math.max(0, Math.round(value)));
+      // v15：轮询间隔改变后立即让调度器重排本卡
+      silentRefresh.refit(widget);
       ctx.notifyChange();
     });
 
@@ -8433,7 +8801,6 @@ registerWidget('weather', {
 
     let city = typeof widget.config.city === 'string' ? widget.config.city.trim() : '';
     let loading = false;
-    let timer = null;
     let mounted = true;
     // 快照键：每张天气卡独立存一份
     const bootKey = widget.id;
@@ -8640,20 +9007,13 @@ registerWidget('weather', {
       });
     }
 
-    function schedule(seconds) {
-      window.clearTimeout(timer);
-      if (!mounted) return;
-      const sec = Math.max(300, Number(seconds) || 1800);
-      timer = window.setTimeout(function () {
-        if (mounted) load(false);
-      }, sec * 1000);
-    }
-
+    // v15：自动刷新交给静默刷新调度器（默认 1200 秒，参数设置里可改或关闭）
     async function load(force) {
-      if (loading || !mounted) return;
+      if (loading || !mounted) return 'skip';
       if (!city) {
         showState('还没有设置城市，点右上角设置填写后即可显示天气。', true);
-        return;
+        // 没设城市属于「无需刷新」，不计入失败退避
+        return 'skip';
       }
       loading = true;
       refreshBtn.disabled = true;
@@ -8664,6 +9024,7 @@ registerWidget('weather', {
         showState('正在读取天气…', false);
       }
 
+      let ok = false;
       try {
         const url = '/api/weather?city=' + encodeURIComponent(city) + (force ? '&force=1' : '');
         const response = await fetch(url, { cache: 'no-store' });
@@ -8671,25 +9032,36 @@ registerWidget('weather', {
         if (!response.ok) throw new Error(payload && payload.error ? payload.error : 'HTTP ' + response.status);
         if (!payload.ok) {
           showState(payload.error || '天气获取失败', true);
+          ok = false;
         } else {
           render(payload);
           // 成功结果连同城市一起进快照，下次首屏直接出天气
           const snapshot = {};
           snapshot[bootKey] = { city: city, data: payload, at: Date.now() };
           patchBootCache({ weather: snapshot });
+          ok = true;
         }
       } catch (err) {
         // 已有天气在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
         if (main.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
         else console.warn('[天气] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        ok = false;
       } finally {
         loading = false;
         refreshBtn.disabled = false;
-        schedule(1800);
       }
+      return ok;
     }
 
-    refreshBtn.addEventListener('click', function () { load(true); });
+    refreshBtn.addEventListener('click', function () {
+      // v15：手动刷新成功后同步给调度器，并给一次 0.8s 按钮提示
+      Promise.resolve(load(true)).then(function (ok) {
+        if (ok === true) {
+          silentRefresh.markSuccess(widget.id);
+          silentRefresh.pulse(widget.id);
+        }
+      });
+    });
 
     // 首屏：快照城市与当前一致才直接画，避免换城市后闪一下旧天气
     const bootWeather = readBootEntry('weather', bootKey);
@@ -8698,6 +9070,13 @@ registerWidget('weather', {
     }
 
     load(false);
+
+    // v15：自动刷新交给静默刷新调度器（默认 20 分钟，可在「参数设置」里改间隔或设为 0 关闭）
+    silentRefresh.register(widget.id, {
+      widget: widget,
+      button: refreshBtn,
+      run: function () { return load(false); }
+    });
 
     return {
       el: root,
@@ -8709,6 +9088,8 @@ registerWidget('weather', {
       },
       update: function (next) {
         widget = next;
+        // 间隔可能被改过，让调度器重算一次
+        silentRefresh.refit(widget);
         const nextCity = typeof widget.config.city === 'string' ? widget.config.city.trim() : '';
         if (nextCity !== city) {
           city = nextCity;
@@ -8719,7 +9100,7 @@ registerWidget('weather', {
       },
       destroy: function () {
         mounted = false;
-        window.clearTimeout(timer);
+        silentRefresh.unregister(widget.id);
         dropDaysFitter();
         root.textContent = '';
       }
@@ -8753,6 +9134,22 @@ registerWidget('weather', {
       chips.appendChild(chip);
     });
     wrap.appendChild(formField('常用城市', chips, '点一下直接填入上方输入框。'));
+
+    // v15：卡片级静默刷新间隔，0 = 关闭自动刷新（只手动点「刷新」）
+    const refreshInput = el('input', 'input');
+    refreshInput.type = 'number';
+    refreshInput.min = '0';
+    refreshInput.max = '86400';
+    refreshInput.step = '60';
+    refreshInput.value = String(Number.isFinite(Number(cfg.refreshSec)) ? Number(cfg.refreshSec) : 1200);
+    refreshInput.addEventListener('input', function () {
+      const value = Number(refreshInput.value);
+      if (!Number.isFinite(value)) return;
+      cfg.refreshSec = Math.min(86400, Math.max(0, Math.round(value)));
+      silentRefresh.refit(widget);
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '默认 1200（20 分钟），0 表示关闭自动刷新。范围 0 或 10 ~ 86400。'));
 
     return wrap;
   }
@@ -9850,6 +10247,13 @@ function restoreRecommendedLayout() {
 
 function renderAll() {
   ensureWidgetCoords();
+  // v15：清空 DOM 前先逐个销毁实例，否则各卡片的静默刷新定时器会一直活着
+  widgetInstances.forEach(function (record) {
+    if (record && record.inst && typeof record.inst.destroy === 'function') {
+      record.inst.destroy();
+    }
+    if (record && record.card) unwatchCardSize(record.card);
+  });
   dom.grid.textContent = '';
   widgetInstances.clear();
   state.config.widgets.forEach(function (widget) {
@@ -9867,7 +10271,10 @@ function patchWidgetCard(widget, reason) {
   if (!record) return;
 
   if (record.type !== widget.type) {
+    // v15：换类型重建前先销毁旧实例，清掉它的静默刷新定时器与提示动画
     widgetInstances.delete(widget.id);
+    if (record.inst && typeof record.inst.destroy === 'function') record.inst.destroy();
+    unwatchCardSize(record.card);
     const fresh = createCardElement(widget);
     record.card.replaceWith(fresh);
     return;
@@ -12610,6 +13017,8 @@ async function init() {
   watchOverlayScrollLock();
   watchCardScrollContain();
   bindBookmarkBridge();
+  // v15：统一静默刷新调度器只监听一次可见性变化，各组件卡片自行 register
+  silentRefresh.start();
 
   /* ---- 第一阶段：0 等待出画面 ----
    * 配置早在脚本执行时就已由 localStorage 快照（或内置默认）填好，
