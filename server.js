@@ -58,6 +58,8 @@ const DEFAULT_CONFIG = {
     openInNewTab: true,
     // 默认搜索引擎：留空表示使用 searchEngines 的第一项
     defaultEngineId: '',
+    // v13：全局内容缩放倍率（与单组件 contentScale 相乘生效）
+    contentScale: 1,
     background: {
       mode: 'auto',
       value: '',
@@ -309,6 +311,20 @@ function validateSettings(settings, problems) {
     problems.push('settings.openInNewTab 必须是布尔值');
   }
 
+  // v13：全局内容缩放倍率（85%~130%）。旧配置缺省按 1.0 处理。
+  if (settings.contentScale !== undefined && settings.contentScale !== null) {
+    const globalScale = Number(settings.contentScale);
+    if (!Number.isFinite(globalScale)) {
+      problems.push('settings.contentScale 必须是数字');
+      settings.contentScale = 1;
+    } else if (globalScale < 0.85 || globalScale > 1.3) {
+      problems.push('settings.contentScale 必须在 0.85 ~ 1.3 之间');
+      settings.contentScale = Math.min(1.3, Math.max(0.85, globalScale));
+    } else {
+      settings.contentScale = globalScale;
+    }
+  }
+
   if (!isPlainObject(settings.background)) {
     problems.push('settings.background 必须是对象');
   } else {
@@ -412,7 +428,7 @@ function validateSettings(settings, problems) {
 
   // 只保留白名单字段，避免旧前端回传的辅助字段落盘
   Object.keys(settings).forEach((key) => {
-    if (!['pageTitle', 'theme', 'openInNewTab', 'defaultEngineId', 'background', 'searchEngines'].includes(key)) {
+    if (!['pageTitle', 'theme', 'openInNewTab', 'defaultEngineId', 'contentScale', 'background', 'searchEngines'].includes(key)) {
       delete settings[key];
     }
   });
@@ -944,6 +960,19 @@ function validateWidgets(widgets, problems) {
         problems.push(`${at}.config.city 必须是字符串`);
       } else {
         widget.config.city = widget.config.city.trim().slice(0, 40);
+      }
+    }
+
+    // v13：单组件内容缩放倍率（80%~150%）。旧配置缺省不写入，前端按 1.0 处理。
+    if (widget.config.contentScale !== undefined && widget.config.contentScale !== null) {
+      const scale = Number(widget.config.contentScale);
+      if (!Number.isFinite(scale)) {
+        problems.push(`${at}.config.contentScale 必须是数字`);
+      } else if (scale < 0.8 || scale > 1.5) {
+        problems.push(`${at}.config.contentScale 必须在 0.8 ~ 1.5 之间`);
+        widget.config.contentScale = Math.min(1.5, Math.max(0.8, scale));
+      } else {
+        widget.config.contentScale = scale;
       }
     }
   });

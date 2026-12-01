@@ -198,7 +198,7 @@ body::after {
   z-index: 2;
 }
 .card-head { display: flex; align-items: center; gap: 10px; min-width: 0; flex: none; }
-.card-title { margin: 0; font-size: clamp(12.5px, 3.6cqw, 15px); font-weight: 600; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-title { margin: 0; font-size: calc(clamp(12.5px, 3.6cqw, 15px) * var(--content-scale, 1)); font-weight: 600; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 平时不出现滚动条；只有内容物理上确实放不下时才露出 3px 极细半透明滚动条 */
 .card-body {
   flex: 1;
@@ -635,7 +635,7 @@ html.modal-open body { padding-right: var(--scroll-lock-gap, 0px); }
   .picker-side { width: 210px; }
   .edit-bar .bar-hint { display: none; }
 }
-.empty-tip { margin: 4px 0; font-size: 13px; color: var(--muted); }
+.empty-tip { margin: 4px 0; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 .empty-hint { width: 96vw; max-width: 2200px; margin: 8px auto 0; color: var(--muted); font-size: 14px; }
 /* 搜索组件 */
 .engine-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -663,7 +663,7 @@ html.modal-open body { padding-right: var(--scroll-lock-gap, 0px); }
   background: color-mix(in srgb, var(--surface-strong) 34%, transparent);
   color: var(--text);
   font: inherit;
-  font-size: 15px;
+  font-size: calc(15px * var(--content-scale, 1));
   outline: none;
   backdrop-filter: blur(14px) saturate(150%);
   -webkit-backdrop-filter: blur(14px) saturate(150%);
@@ -672,7 +672,7 @@ html.modal-open body { padding-right: var(--scroll-lock-gap, 0px); }
 }
 .search-input::placeholder { color: var(--muted); }
 .search-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.search-hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+.search-hint { margin: 10px 0 0; font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); }
 /* 搜索卡（v5）：默认隐藏冗余标题栏与快捷键提示，让输入框独占高度 */
 .w-search { display: flex; flex-direction: column; gap: 6px; }
 .card[data-type="search"] .card-body { display: flex; align-items: center; }
@@ -748,9 +748,9 @@ body.is-editing .card[data-type="quick_links"] {
 .cd-list { display: flex; flex-direction: column; gap: 10px; }
 .cd-item { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--item-bg); }
 .cd-item.expired { border-color: var(--danger); background: var(--danger-soft); }
-.cd-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); }
+.cd-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 .cd-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
-.cd-badge { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.cd-badge { flex: none; font-size: calc(11px * var(--content-scale, 1)); padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .cd-badge.is-danger { background: var(--danger-soft); color: var(--danger); }
 .cd-remain {
   display: flex;
@@ -761,10 +761,10 @@ body.is-editing .card[data-type="quick_links"] {
   font-variant-numeric: tabular-nums;
   letter-spacing: -.01em;
 }
-.cd-remain strong { font-size: clamp(17px, 5.2cqw, 26px); font-weight: 650; }
-.cd-remain small { font-size: 12px; color: var(--muted); margin-right: 6px; }
-.cd-item.expired .cd-remain { font-size: 16px; font-weight: 600; color: var(--danger); }
-.cd-sub { margin-top: 4px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cd-remain strong { font-size: calc(clamp(17px, 5.2cqw, 26px) * var(--content-scale, 1)); font-weight: 650; }
+.cd-remain small { font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); margin-right: 6px; }
+.cd-item.expired .cd-remain { font-size: calc(16px * var(--content-scale, 1)); font-weight: 600; color: var(--danger); }
+.cd-sub { margin-top: 4px; font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
 /* 紧凑单行模式：一条事件压成 32~36px 横条，左侧名称、右侧核心读数 */
 .cd-list.is-compact { display: flex; flex-direction: column; gap: 6px; }
 .cd-item.is-compact {
@@ -784,7 +784,7 @@ body.is-editing .card[data-type="quick_links"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--content-scale, 1));
   font-weight: 500;
   color: var(--text);
 }
@@ -792,14 +792,14 @@ body.is-editing .card[data-type="quick_links"] {
   display: block;
   flex: none;
   margin-top: 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--content-scale, 1));
   font-weight: 650;
   letter-spacing: -.01em;
   color: var(--accent);
   white-space: nowrap;
 }
 .cd-item.is-compact.expired { border-color: var(--danger); background: var(--danger-soft); }
-.cd-item.is-compact.expired .cd-remain { color: var(--danger); font-size: 12.5px; }
+.cd-item.is-compact.expired .cd-remain { color: var(--danger); font-size: calc(12.5px * var(--content-scale, 1)); }
 /* 迷你网格模式：2 列小方卡，数字居中高亮 */
 .cd-list.is-grid {
   display: grid;
@@ -822,7 +822,7 @@ body.is-editing .card[data-type="quick_links"] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--content-scale, 1));
   font-weight: 500;
   color: var(--muted);
 }
@@ -834,16 +834,16 @@ body.is-editing .card[data-type="quick_links"] {
   font-variant-numeric: tabular-nums;
   letter-spacing: -.02em;
 }
-.cd-core b { font-size: clamp(17px, 5.2cqw, 24px); font-weight: 650; color: var(--accent); }
-.cd-core small { font-size: 11px; color: var(--muted); }
+.cd-core b { font-size: calc(clamp(17px, 5.2cqw, 24px) * var(--content-scale, 1)); font-weight: 650; color: var(--accent); }
+.cd-core small { font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .cd-item.is-grid.expired { border-color: var(--danger); background: var(--danger-soft); }
-.cd-item.is-grid.expired .cd-core { font-size: 12.5px; font-weight: 600; color: var(--danger); }
+.cd-item.is-grid.expired .cd-core { font-size: calc(12.5px * var(--content-scale, 1)); font-weight: 600; color: var(--danger); }
 /* 日历 */
 .cal-clock { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
-.cal-time { font-size: clamp(21px, 9cqw, 34px); font-weight: 650; letter-spacing: -.025em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.cal-sub { font-size: 12px; color: var(--muted); }
+.cal-time { font-size: calc(clamp(21px, 9cqw, 34px) * var(--content-scale, 1)); font-weight: 650; letter-spacing: -.025em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cal-sub { font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); }
 .cal-bar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.cal-month { flex: 1; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-month { flex: 1; font-size: calc(14px * var(--content-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .mini-btn {
   padding: 3px 9px;
   border-radius: 8px;
@@ -857,7 +857,7 @@ body.is-editing .card[data-type="quick_links"] {
 }
 .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: clamp(1px, 1.2cqw, 6px); text-align: center; }
-.cal-dow { padding: 4px 0 6px; font-size: 11px; color: var(--muted); }
+.cal-dow { padding: 4px 0 6px; font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .cal-day {
   position: relative;
   display: flex;
@@ -867,7 +867,7 @@ body.is-editing .card[data-type="quick_links"] {
   gap: 1px;
   aspect-ratio: 1;
   border-radius: 9px;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--content-scale, 1));
   font-variant-numeric: tabular-nums;
   color: var(--text);
   cursor: pointer;
@@ -900,7 +900,7 @@ body.is-editing .card[data-type="quick_links"] {
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: var(--text);
-  font-size: 12px;
+  font-size: calc(12px * var(--content-scale, 1));
   line-height: 1.5;
   pointer-events: none;
   opacity: 0;
@@ -910,7 +910,7 @@ body.is-editing .card[data-type="quick_links"] {
 .cal-tip-date { font-weight: 600; margin-bottom: 3px; }
 .cal-tip-item { display: flex; align-items: baseline; gap: 5px; }
 .cal-tip-item.is-done { color: var(--muted); text-decoration: line-through; }
-.cal-tip-more { color: var(--muted); font-size: 11px; }
+.cal-tip-more { color: var(--muted); font-size: calc(11px * var(--content-scale, 1)); }
 /* 日程编辑浮层：轻量小面板 */
 .cal-pop-scrim {
   position: fixed;
@@ -944,7 +944,7 @@ body.is-editing .card[data-type="quick_links"] {
 }
 .cal-pop-scrim.show .cal-pop { transform: none; }
 .cal-pop-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 6px; }
-.cal-pop-title { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; font-weight: 650; }
+.cal-pop-title { flex: 1; min-width: 0; margin: 0; font-size: calc(14.5px * var(--content-scale, 1)); font-weight: 650; }
 .cal-pop-close {
   flex: none;
   width: 26px;
@@ -958,18 +958,18 @@ body.is-editing .card[data-type="quick_links"] {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 15px;
+  font-size: calc(15px * var(--content-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
 .cal-pop-close:hover { color: var(--text); border-color: var(--border-strong); }
 .cal-pop-body { padding: 4px 16px 16px; overflow-y: auto; overscroll-behavior: contain; }
 .cal-pop-add { display: flex; gap: 6px; margin-bottom: 10px; }
-.cal-pop-add .input { flex: 1; min-width: 0; padding: 7px 10px; font-size: 13px; }
+.cal-pop-add .input { flex: 1; min-width: 0; padding: 7px 10px; font-size: calc(13px * var(--content-scale, 1)); }
 .cal-pop-item { display: flex; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--border); }
 .cal-pop-item:last-child { border-bottom: 0; }
 .cal-pop-item input[type="checkbox"] { flex: none; accent-color: var(--accent); cursor: pointer; }
-.cal-pop-item span { flex: 1; min-width: 0; font-size: 13px; line-height: 1.45; word-break: break-word; }
+.cal-pop-item span { flex: 1; min-width: 0; font-size: calc(13px * var(--content-scale, 1)); line-height: 1.45; word-break: break-word; }
 .cal-pop-item.is-done span { color: var(--muted); text-decoration: line-through; }
 .cal-pop-del {
   flex: none;
@@ -984,12 +984,12 @@ body.is-editing .card[data-type="quick_links"] {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--content-scale, 1));
   line-height: 1;
   cursor: pointer;
 }
 .cal-pop-del:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
-.cal-pop-empty { padding: 10px 0; font-size: 12.5px; color: var(--muted); }
+.cal-pop-empty { padding: 10px 0; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
 /* B 站关注直播 */
 .card-head .head-action { margin-left: auto; flex: none; }
 /* 根节点必须撑满卡片并允许收缩，截断器才能按真实可用高度裁条目 */
@@ -1011,7 +1011,7 @@ body.is-editing .card[data-type="quick_links"] {
   transition: border-color .16s ease, transform .16s ease;
 }
 .live-item:hover { border-color: var(--border-strong); transform: translateY(-1px); }
-.live-avatar { position: relative; width: 42px; height: 42px; flex: none; border-radius: 50%; }
+.live-avatar { position: relative; width: calc(42px * var(--content-scale, 1)); height: calc(42px * var(--content-scale, 1)); flex: none; border-radius: 50%; }
 .live-avatar img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: var(--surface-strong); }
 .live-initial {
   display: flex;
@@ -1022,7 +1022,7 @@ body.is-editing .card[data-type="quick_links"] {
   border-radius: 50%;
   background: linear-gradient(135deg, #fb7299, #7c4dff);
   color: #fff;
-  font-size: 17px;
+  font-size: calc(17px * var(--content-scale, 1));
   font-weight: 700;
   line-height: 1;
   user-select: none;
@@ -1044,7 +1044,7 @@ body.is-editing .card[data-type="quick_links"] {
 .live-title-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .live-badge {
   flex: none;
-  font-size: 10px;
+  font-size: calc(10px * var(--content-scale, 1));
   font-weight: 700;
   letter-spacing: .06em;
   padding: 1px 6px;
@@ -1052,7 +1052,7 @@ body.is-editing .card[data-type="quick_links"] {
   background: linear-gradient(135deg, #fb7299, #ff9db5);
   color: #fff;
 }
-.live-name { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 600; }
+.live-name { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: calc(13px * var(--content-scale, 1)); font-weight: 600; }
 /* 内层承担单行省略号；外层负责裁切，hover 时内层按 JS 量出的位移横向滚动展示全名 */
 .live-name-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .live-name.is-clipped:hover .live-name-text {
@@ -1066,11 +1066,11 @@ body.is-editing .card[data-type="quick_links"] {
 @media (prefers-reduced-motion: reduce) {
   .live-name.is-clipped:hover .live-name-text { animation: none; }
 }
-.live-room-title { margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.live-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.live-room-title { margin-top: 2px; font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .live-area { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
 .live-dur { font-variant-numeric: tabular-nums; }
-.live-state { padding: 16px 6px; text-align: center; font-size: 13px; color: var(--muted); }
+.live-state { padding: 16px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 .live-state .btn { margin-top: 10px; }
 /* 自定义嵌入卡片 */
 .embed-frame { display: block; width: 100%; border: 1px solid var(--border); border-radius: 12px; background: var(--item-bg); }
@@ -1087,9 +1087,9 @@ body.is-editing .card[data-type="quick_links"] {
   color: inherit;
 }
 a.api-item:hover { border-color: var(--border-strong); }
-.api-item-title { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.api-item-value { flex: none; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.embed-state { padding: 16px 6px; text-align: center; font-size: 13px; color: var(--muted); }
+.api-item-title { flex: 1; min-width: 0; font-size: calc(13px * var(--content-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.api-item-value { flex: none; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.embed-state { padding: 16px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 /* ---------------------------- rss_feed ---------------------------- */
 .w-rss { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .rss-list { display: flex; flex-direction: column; gap: clamp(4px, 1.4cqh, 9px); }
@@ -1105,7 +1105,7 @@ a.api-item:hover { border-color: var(--border-strong); }
 }
 .rss-item:hover { border-color: var(--border-strong); transform: translateY(-1px); }
 .rss-title {
-  font-size: clamp(12px, 3.1cqw, 13.5px);
+  font-size: calc(clamp(12px, 3.1cqw, 13.5px) * var(--content-scale, 1));
   font-weight: 550;
   line-height: 1.35;
   display: -webkit-box;
@@ -1118,15 +1118,15 @@ a.api-item:hover { border-color: var(--border-strong); }
   align-items: center;
   gap: 8px;
   margin-top: 3px;
-  font-size: clamp(10px, 2.5cqw, 11.5px);
+  font-size: calc(clamp(10px, 2.5cqw, 11.5px) * var(--content-scale, 1));
   color: var(--muted);
 }
 .rss-source { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rss-time { flex: none; font-variant-numeric: tabular-nums; }
-.rss-state { padding: 16px 6px; text-align: center; font-size: 13px; color: var(--muted); }
+.rss-state { padding: 16px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 /* 极矮卡片只留标题一行 */
 @container card (max-height: 230px) {
-  .rss-title { -webkit-line-clamp: 1; font-size: 11.5px; }
+  .rss-title { -webkit-line-clamp: 1; font-size: calc(11.5px * var(--content-scale, 1)); }
   .rss-meta { margin-top: 1px; }
   .rss-item { padding: 5px 9px; }
 }
@@ -1139,14 +1139,15 @@ a.api-item:hover { border-color: var(--border-strong); }
   align-content: start;
 }
 .wc-item {
-  padding: clamp(6px, 1.8cqh, 11px) clamp(7px, 2cqw, 12px);
+  /* v13：内边距收窄，把省下的空间让给城市名与时间，减少胶囊周围空闲留白 */
+  padding: clamp(5px, 1.6cqh, 10px) clamp(6px, 1.8cqw, 11px);
   border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--item-bg);
   min-width: 0;
 }
 .wc-city {
-  font-size: clamp(10.5px, 2.8cqw, 12.5px);
+  font-size: calc(clamp(12px, 3.2cqw, 13.5px) * var(--content-scale, 1));
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1154,7 +1155,7 @@ a.api-item:hover { border-color: var(--border-strong); }
 }
 .wc-time {
   margin-top: 2px;
-  font-size: clamp(16px, 6.4cqw, 24px);
+  font-size: calc(clamp(18px, 7cqw, 27px) * var(--content-scale, 1));
   font-weight: 650;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
@@ -1162,7 +1163,7 @@ a.api-item:hover { border-color: var(--border-strong); }
 }
 .wc-diff {
   margin-top: 1px;
-  font-size: clamp(9.5px, 2.4cqw, 11px);
+  font-size: calc(clamp(10.5px, 2.6cqw, 12px) * var(--content-scale, 1));
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
@@ -1177,14 +1178,15 @@ a.api-item:hover { border-color: var(--border-strong); }
   .wc-item {
     display: flex;
     align-items: baseline;
-    gap: 7px;
+    gap: 6px;
     flex: 0 0 auto;
-    padding: 4px 10px;
+    /* v13：胶囊内边距与间距收窄，城市名和时间各放大一档 */
+    padding: 3px 9px;
     border-radius: 999px;
   }
-  .wc-time { margin-top: 0; font-size: 13px; }
-  .wc-city { font-size: 11px; }
-  .wc-diff { margin-top: 0; font-size: 10px; }
+  .wc-time { margin-top: 0; font-size: calc(15px * var(--content-scale, 1)); }
+  .wc-city { font-size: calc(12.5px * var(--content-scale, 1)); }
+  .wc-diff { margin-top: 0; font-size: calc(11px * var(--content-scale, 1)); }
 }
 /* -------------------------- universal_http ------------------------ */
 .w-universal { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -1201,7 +1203,7 @@ a.api-item:hover { border-color: var(--border-strong); }
   background: var(--accent);
   color: #fff;
   font: inherit;
-  font-size: clamp(13px, 3.4cqw, 15px);
+  font-size: calc(clamp(13px, 3.4cqw, 15px) * var(--content-scale, 1));
   font-weight: 600;
   cursor: pointer;
   transition: filter .15s ease, opacity .15s ease;
@@ -1225,7 +1227,7 @@ a.api-item:hover { border-color: var(--border-strong); }
 }
 .uh-actions .uh-btn {
   padding: clamp(7px, 2.1cqh, 13px) 10px;
-  font-size: clamp(12px, 3cqw, 14px);
+  font-size: calc(clamp(12px, 3cqw, 14px) * var(--content-scale, 1));
   border-radius: 11px;
   min-width: 0;
   /* 长按钮名一行省略，避免撑破格宽 */
@@ -1257,7 +1259,7 @@ a.api-item:hover { border-color: var(--border-strong); }
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--item-bg);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--content-scale, 1));
   color: var(--muted);
   word-break: break-word;
   /* 响应体可能很长：默认折行 + 限行，避免把卡片撑出内部滚动条 */
@@ -1283,7 +1285,7 @@ a.api-item:hover { border-color: var(--border-strong); }
   min-width: 0;
 }
 .uh-metric-label {
-  font-size: clamp(10px, 2.5cqw, 11.5px);
+  font-size: calc(clamp(10px, 2.5cqw, 11.5px) * var(--content-scale, 1));
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1291,7 +1293,7 @@ a.api-item:hover { border-color: var(--border-strong); }
 }
 .uh-metric-value {
   margin-top: 2px;
-  font-size: clamp(14px, 5cqw, 20px);
+  font-size: calc(clamp(14px, 5cqw, 20px) * var(--content-scale, 1));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
@@ -1299,7 +1301,7 @@ a.api-item:hover { border-color: var(--border-strong); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.uh-state { padding: 14px 6px; text-align: center; font-size: 12.5px; color: var(--muted); }
+.uh-state { padding: 14px 6px; text-align: center; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
 /* v8：设置弹窗里的多按钮编辑器（每项一张小卡：名称 + 方法/配色 + URL + Headers/Body + 摘要路径） */
 .uh-act-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
 .uh-act-item {
@@ -1320,19 +1322,19 @@ a.api-item:hover { border-color: var(--border-strong); }
   background: var(--surface-strong);
   border: 1px solid var(--border);
   color: var(--muted);
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--content-scale, 1));
   line-height: 16px;
   text-align: center;
 }
-.uh-act-label { flex: 1 1 auto; min-width: 0; height: 28px; padding: 3px 8px; font-size: 12.5px; }
+.uh-act-label { flex: 1 1 auto; min-width: 0; height: 28px; padding: 3px 8px; font-size: calc(12.5px * var(--content-scale, 1)); }
 .uh-act-tools { display: flex; gap: 3px; flex: none; }
-.uh-act-tools .mini-btn { padding: 2px 6px; font-size: 11.5px; line-height: 1.3; }
+.uh-act-tools .mini-btn { padding: 2px 6px; font-size: calc(11.5px * var(--content-scale, 1)); line-height: 1.3; }
 .uh-act-row { display: flex; align-items: center; gap: 7px; }
 .uh-act-row-split { gap: 12px; }
 .uh-act-row-split .uh-act-row { flex: 1 1 0; min-width: 0; }
-.uh-act-key { flex: none; width: 52px; font-size: 11px; color: var(--muted); }
+.uh-act-key { flex: none; width: 52px; font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .uh-act-row .input,
-.uh-act-row .uh-act-area { flex: 1 1 auto; min-width: 0; height: 28px; padding: 3px 8px; font-size: 12px; }
+.uh-act-row .uh-act-area { flex: 1 1 auto; min-width: 0; height: 28px; padding: 3px 8px; font-size: calc(12px * var(--content-scale, 1)); }
 .uh-act-row .uh-act-area { height: auto; min-height: 44px; resize: vertical; line-height: 1.45; }
 .uh-act-empty { margin: 2px 0 4px; }
 .uh-act-add { align-self: flex-start; }
@@ -1414,7 +1416,7 @@ body.is-editing .ql-item:active { cursor: grabbing; }
   border: 1px solid var(--border-strong);
   background: var(--surface-strong);
   color: var(--muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--content-scale, 1));
   line-height: 1;
   cursor: pointer;
   box-shadow: 0 2px 6px -2px rgba(0, 0, 0, .5);
@@ -1435,7 +1437,7 @@ body.is-editing .ql-del { display: inline-flex; }
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--content-scale, 1));
   cursor: pointer;
   width: 100%;
   max-width: 132px;
@@ -1455,7 +1457,7 @@ body.is-editing .ql-del { display: inline-flex; }
   height: var(--ql-icon-size, 48px);
   border-radius: 28%;
   border: 1.5px dashed color-mix(in srgb, var(--text) 22%, transparent);
-  font-size: 22px;
+  font-size: calc(22px * var(--content-scale, 1));
   font-weight: 300;
   line-height: 1;
 }
@@ -1488,7 +1490,7 @@ body.is-editing .ql-del { display: inline-flex; }
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--content-scale, 1));
   cursor: pointer;
   transition: color .14s ease, border-color .14s ease, background-color .14s ease;
 }
@@ -1508,7 +1510,7 @@ body.is-editing .ql-del { display: inline-flex; }
   background: var(--input-bg);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--content-scale, 1));
 }
 .ql-add-field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 /* 必填校验失败：轻微左右抖动，比弹 alert 轻得多 */
@@ -1526,12 +1528,12 @@ body.is-editing .ql-del { display: inline-flex; }
   background: var(--accent);
   color: #fff;
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--content-scale, 1));
   font-weight: 600;
   cursor: pointer;
 }
 .ql-add-submit:disabled { opacity: .5; cursor: not-allowed; }
-.ql-add-hint { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.ql-add-hint { font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); line-height: 1.4; }
 .ql-icon {
   display: flex;
   align-items: center;
@@ -1543,7 +1545,7 @@ body.is-editing .ql-del { display: inline-flex; }
   border-radius: 28%;
   background: var(--item-bg);
   border: 1px solid var(--border);
-  font-size: clamp(17px, 4.6cqw, 24px);
+  font-size: calc(clamp(17px, 4.6cqw, 24px) * var(--content-scale, 1));
   line-height: 1;
   overflow: hidden;
   flex: none;
@@ -1553,7 +1555,7 @@ body.is-editing .ql-del { display: inline-flex; }
 .ql-icon.is-colored { border-color: transparent; color: #fff; font-weight: 650; }
 .ql-icon.is-colored span { color: #fff; font-weight: 650; }
 /* 文字图标超过两个汉字时缩一档，避免在 squircle 里被裁掉 */
-.ql-icon.is-long { font-size: clamp(10px, 3cqw, 13px); letter-spacing: -.03em; }
+.ql-icon.is-long { font-size: calc(clamp(10px, 3cqw, 13px) * var(--content-scale, 1)); letter-spacing: -.03em; }
 /* 文件夹：半透明磨砂底框 + 内部 3×3 迷你九宫格缩略图 */
 .ql-icon.is-folder {
   padding: 5px;
@@ -1579,16 +1581,16 @@ body.is-editing .ql-del { display: inline-flex; }
   border-radius: 2.5px;
   overflow: hidden;
   background: var(--item-bg);
-  font-size: 5.5px;
+  font-size: calc(5.5px * var(--content-scale, 1));
   line-height: 1;
   color: var(--text);
 }
 .ql-folder-cell img { width: 100%; height: 100%; object-fit: contain; }
 .ql-folder-cell.is-empty { background: color-mix(in srgb, var(--text) 9%, transparent); }
 /* 纯文字兜底：缩略图尺寸很小，只放首字并加粗以保证辨识度 */
-.ql-folder-cell.is-text { font-weight: 700; font-size: 7px; letter-spacing: -.02em; }
-.ql-folder-cell.is-text.is-long { font-size: 5px; }
-.ql-name { font-size: clamp(10.5px, 2.9cqw, 12px); line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-folder-cell.is-text { font-weight: 700; font-size: calc(7px * var(--content-scale, 1)); letter-spacing: -.02em; }
+.ql-folder-cell.is-text.is-long { font-size: calc(5px * var(--content-scale, 1)); }
+.ql-name { font-size: calc(clamp(10.5px, 2.9cqw, 12px) * var(--content-scale, 1)); line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 文件夹浮层：居中磨砂玻璃面板（挂 body，避免被卡片 overflow 裁掉） */
 .ql-pop-scrim {
   position: fixed;
@@ -1622,8 +1624,8 @@ body.is-editing .ql-del { display: inline-flex; }
 }
 .ql-pop-scrim.show .ql-pop { transform: none; }
 .ql-pop-head { display: flex; align-items: center; gap: 10px; padding: 15px 16px 6px; }
-.ql-pop-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ql-pop-count { flex: none; font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ql-pop-title { flex: 1; min-width: 0; margin: 0; font-size: calc(15px * var(--content-scale, 1)); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-pop-count { flex: none; font-size: calc(11.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
 .ql-pop-close {
   flex: none;
   width: 26px;
@@ -1637,7 +1639,7 @@ body.is-editing .ql-del { display: inline-flex; }
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 15px;
+  font-size: calc(15px * var(--content-scale, 1));
   line-height: 1;
   cursor: pointer;
   transition: color .15s ease, border-color .15s ease;
@@ -2054,7 +2056,7 @@ body.is-editing .ql-del { display: inline-flex; }
   background: var(--input-bg);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--content-scale, 1));
   outline: none;
 }
 .todo-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -2067,7 +2069,7 @@ body.is-editing .ql-del { display: inline-flex; }
   border-radius: 9px;
   border: 1px solid var(--border);
   background: var(--item-bg);
-  font-size: 13px;
+  font-size: calc(13px * var(--content-scale, 1));
 }
 .todo-check {
   width: 15px;
@@ -2090,7 +2092,7 @@ body.is-editing .ql-del { display: inline-flex; }
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
-  font-size: 15px;
+  font-size: calc(15px * var(--content-scale, 1));
   line-height: 1;
   cursor: pointer;
   opacity: 0;
@@ -2098,7 +2100,7 @@ body.is-editing .ql-del { display: inline-flex; }
 }
 .todo-item:hover .todo-del, .todo-del:focus-visible { opacity: 1; }
 .todo-del:hover { color: var(--danger); background: var(--danger-soft); }
-.todo-empty { padding: 10px 4px; font-size: 12.5px; color: var(--muted); }
+.todo-empty { padding: 10px 4px; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
 .todo-memo {
   width: 100%;
   margin-top: 10px;
@@ -2110,20 +2112,22 @@ body.is-editing .ql-del { display: inline-flex; }
   background: var(--input-bg);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--content-scale, 1));
   line-height: 1.5;
   outline: none;
 }
 .todo-memo:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 /* 天气 */
 .wx-main { display: flex; align-items: center; gap: clamp(8px, 3cqw, 16px); margin-bottom: 10px; }
-.wx-icon { font-size: clamp(28px, 11cqw, 44px); line-height: 1; flex: none; }
-.wx-temp { font-size: clamp(26px, 10cqw, 40px); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
-.wx-temp sup { font-size: .42em; font-weight: 500; vertical-align: super; }
+/* v13：主天气图标放大一档，小屏也保持清晰 */
+.wx-icon { font-size: calc(clamp(34px, 13cqw, 52px) * var(--content-scale, 1)); line-height: 1; flex: none; }
+.wx-temp { font-size: calc(clamp(26px, 10cqw, 40px) * var(--content-scale, 1)); font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+.wx-temp sup { font-size: calc(.42em * var(--content-scale, 1)); font-weight: 500; vertical-align: super; }
 .wx-meta { min-width: 0; }
-.wx-city { font-size: clamp(12px, 3.4cqw, 14px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wx-desc { font-size: 11.5px; color: var(--muted); }
-.wx-sub { display: flex; flex-wrap: wrap; gap: 5px 10px; font-size: 11.5px; color: var(--muted); margin-bottom: 10px; }
+.wx-city { font-size: calc(clamp(12px, 3.4cqw, 14px) * var(--content-scale, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v13：次要文字最小字号提到 12.5px，避免小字发虚 */
+.wx-desc { font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
+.wx-sub { display: flex; flex-wrap: wrap; gap: 5px 10px; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); margin-bottom: 10px; }
 /* 单城市详情区：今日高低温 / 湿度 / 风力 / 能见度 / 降水概率 */
 .wx-stats {
   display: grid;
@@ -2131,14 +2135,16 @@ body.is-editing .ql-del { display: inline-flex; }
   gap: 6px;
   margin-bottom: 8px;
 }
+/* v13：胶囊从「标签 + 数值」两行合并成一行完整短语（如「东南风 10km/h」），
+   文案更短、字号更大，既不再触发省略号截断，也更好读 */
 .wx-stat { padding: 6px 8px; border-radius: 9px; border: 1px solid var(--border); background: var(--item-bg); min-width: 0; }
-.wx-stat-label { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wx-stat-value { margin-top: 1px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wx-stat-text { font-size: calc(clamp(12px, 3.2cqw, 13px) * var(--content-scale, 1)); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wx-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
 .wx-day { padding: 7px 5px; border-radius: 9px; border: 1px solid var(--border); background: var(--item-bg); text-align: center; }
-.wx-day-name { font-size: 10.5px; color: var(--muted); }
-.wx-day-icon { font-size: 16px; line-height: 1.3; }
-.wx-day-temp { font-size: 11px; font-variant-numeric: tabular-nums; }
+.wx-day-name { font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); }
+/* v13：预报图标放大，温度最小字号提到 12.5px */
+.wx-day-icon { font-size: calc(20px * var(--content-scale, 1)); line-height: 1.3; }
+.wx-day-temp { font-size: calc(12.5px * var(--content-scale, 1)); font-variant-numeric: tabular-nums; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
 .radio-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .radio-row input { accent-color: var(--accent); cursor: pointer; }
@@ -2318,7 +2324,7 @@ input[type="range"].slider {
 .size-line { display: flex; align-items: center; gap: 10px; }
 /* 图标字段右侧的实时预览小方块 */
 .icon-preview { flex: none; display: flex; align-items: center; justify-content: center; width: 38px; }
-.icon-preview .ql-icon.is-mini { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
+.icon-preview .ql-icon.is-mini { width: 30px; height: 30px; border-radius: 9px; font-size: calc(13px * var(--content-scale, 1)); }
 .icon-preview .ql-icon.is-mini img { width: 100%; height: 100%; }
 .size-line input[type="range"] {
   flex: 1;
@@ -2409,7 +2415,7 @@ input[type="range"].slider {
   background: var(--accent-soft);
   color: var(--accent);
   font: inherit;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--content-scale, 1));
   font-weight: 600;
   cursor: pointer;
   transition: background-color .15s ease, border-color .15s ease;
@@ -2448,7 +2454,7 @@ input[type="range"].slider {
 /* 极矮卡片（约 h <= 4）：B 站直播切换为紧凑胶囊模式 */
 @container card (max-height: 230px) {
   .card-head { gap: 8px; }
-  .card-title { font-size: 12px; }
+  .card-title { font-size: calc(12px * var(--content-scale, 1)); }
   .live-list {
     flex-direction: row;
     flex-wrap: wrap;
@@ -2463,29 +2469,29 @@ input[type="range"].slider {
     border-radius: 999px;
     gap: 6px;
   }
-  .live-avatar { width: 22px; height: 22px; }
-  .live-initial { font-size: 11px; }
+  .live-avatar { width: calc(22px * var(--content-scale, 1)); height: calc(22px * var(--content-scale, 1)); }
+  .live-initial { font-size: calc(11px * var(--content-scale, 1)); }
   .live-avatar::after { inset: -2px; border-width: 1.5px; }
   .live-title-row { gap: 5px; }
-  .live-name { font-size: 11.5px; }
-  .live-badge { font-size: 8px; letter-spacing: .03em; padding: 0 4px; }
+  .live-name { font-size: calc(11.5px * var(--content-scale, 1)); }
+  .live-badge { font-size: calc(8px * var(--content-scale, 1)); letter-spacing: .03em; padding: 0 4px; }
   /* 胶囊模式只留「头像 + LIVE 标 + 主播名」 */
   .live-room-title,
   .live-meta { display: none; }
   .cal-clock { margin-bottom: 4px; }
-  .cal-time { font-size: clamp(15px, 11cqh, 22px); }
+  .cal-time { font-size: calc(clamp(15px, 11cqh, 22px) * var(--content-scale, 1)); }
   .cal-bar { margin-bottom: 3px; }
-  .cal-dow { padding: 1px 0 2px; font-size: 9.5px; }
-  .cal-day { font-size: 11px; border-radius: 6px; }
+  .cal-dow { padding: 1px 0 2px; font-size: calc(9.5px * var(--content-scale, 1)); }
+  .cal-day { font-size: calc(11px * var(--content-scale, 1)); border-radius: 6px; }
   .cd-list { gap: 5px; }
   .cd-item { padding: 6px 9px; }
-  .cd-remain strong { font-size: clamp(13px, 9cqh, 19px); }
+  .cd-remain strong { font-size: calc(clamp(13px, 9cqh, 19px) * var(--content-scale, 1)); }
   .cd-sub { display: none; }
   .wx-main { margin-bottom: 4px; gap: 8px; }
-  .wx-icon { font-size: clamp(20px, 16cqh, 30px); }
-  .wx-temp { font-size: clamp(19px, 17cqh, 30px); }
+  .wx-icon { font-size: calc(clamp(20px, 16cqh, 30px) * var(--content-scale, 1)); }
+  .wx-temp { font-size: calc(clamp(19px, 17cqh, 30px) * var(--content-scale, 1)); }
   .wx-days { gap: 4px; }
-  .wx-sub { margin-bottom: 4px; font-size: 10.5px; }
+  .wx-sub { margin-bottom: 4px; font-size: calc(10.5px * var(--content-scale, 1)); }
   .todo-add { margin-bottom: 6px; gap: 6px; }
   .todo-memo { display: none; }
   .ql-grid { gap: clamp(4px, 2cqh, 9px); }
@@ -2493,19 +2499,19 @@ input[type="range"].slider {
 }
 /* 矮卡片（约 h <= 6）：隐藏次要行，字号收到紧凑档 */
 @container card (max-height: 340px) {
-  .live-room-title { font-size: 11px; }
+  .live-room-title { font-size: calc(11px * var(--content-scale, 1)); }
   .live-meta { margin-top: 2px; }
-  .cal-time { font-size: clamp(18px, 8cqh, 28px); }
-  .cd-remain strong { font-size: clamp(15px, 6cqh, 22px); }
-  .wx-temp { font-size: clamp(22px, 11cqh, 34px); }
-  .wx-icon { font-size: clamp(24px, 12cqh, 38px); }
+  .cal-time { font-size: calc(clamp(18px, 8cqh, 28px) * var(--content-scale, 1)); }
+  .cd-remain strong { font-size: calc(clamp(15px, 6cqh, 22px) * var(--content-scale, 1)); }
+  .wx-temp { font-size: calc(clamp(22px, 11cqh, 34px) * var(--content-scale, 1)); }
+  .wx-icon { font-size: calc(clamp(24px, 12cqh, 38px) * var(--content-scale, 1)); }
   .todo-memo { max-height: 60px; }
-  .fit-more { font-size: 11px; padding: 1px 8px; }
+  .fit-more { font-size: calc(11px * var(--content-scale, 1)); padding: 1px 8px; }
 }
 /* 很矮的卡片：标题行也压缩，给内容让位 */
 @container card (max-height: 180px) {
   /* 注意：容器查询不能作用于容器自身，这里只调内部元素 */
-  .card-title { font-size: 11.5px; }
+  .card-title { font-size: calc(11.5px * var(--content-scale, 1)); }
   .cal-clock { margin-bottom: 2px; }
   .cal-sub { display: none; }
   .cal-bar { margin-bottom: 2px; }
@@ -2513,11 +2519,11 @@ input[type="range"].slider {
 }
 /* 高卡片（约 h >= 9）：留白舒展，字号上限放开 */
 @container card (min-height: 440px) {
-  .card-title { font-size: clamp(13.5px, 3.4cqw, 16px); }
+  .card-title { font-size: calc(clamp(13.5px, 3.4cqw, 16px) * var(--content-scale, 1)); }
   .live-list { gap: 9px; }
   .live-item { padding: 10px 11px; }
   .cd-list { gap: 11px; }
-  .cd-remain strong { font-size: clamp(19px, 5cqw, 28px); }
+  .cd-remain strong { font-size: calc(clamp(19px, 5cqw, 28px) * var(--content-scale, 1)); }
   .wx-days { gap: 8px; }
   .todo-list { gap: 6px; }
 }
@@ -2525,21 +2531,21 @@ input[type="range"].slider {
 /* 容器查询：按卡片自身宽度自适应排版                                    */
 /* ------------------------------------------------------------------ */
 @container card (max-width: 330px) {
-  .card-title { font-size: 12.5px; }
-  .cal-time { font-size: clamp(19px, 8.4cqw, 25px); }
-  .cd-remain strong { font-size: clamp(16px, 5cqw, 20px); }
+  .card-title { font-size: calc(12.5px * var(--content-scale, 1)); }
+  .cal-time { font-size: calc(clamp(19px, 8.4cqw, 25px) * var(--content-scale, 1)); }
+  .cd-remain strong { font-size: calc(clamp(16px, 5cqw, 20px) * var(--content-scale, 1)); }
   .cal-grid { gap: 1px; }
-  .cal-day { font-size: 11px; border-radius: 7px; }
-  .cal-dow { font-size: 10px; padding: 3px 0 4px; }
+  .cal-day { font-size: calc(11px * var(--content-scale, 1)); border-radius: 7px; }
+  .cal-dow { font-size: calc(10px * var(--content-scale, 1)); padding: 3px 0 4px; }
   .live-item { padding: 7px 8px; gap: 8px; }
-  .live-avatar { width: 34px; height: 34px; }
-  .live-initial { font-size: 14px; }
-  .live-name { font-size: 12px; }
-  .live-room-title { font-size: 11px; }
+  .live-avatar { width: calc(34px * var(--content-scale, 1)); height: calc(34px * var(--content-scale, 1)); }
+  .live-initial { font-size: calc(14px * var(--content-scale, 1)); }
+  .live-name { font-size: calc(12px * var(--content-scale, 1)); }
+  .live-room-title { font-size: calc(11px * var(--content-scale, 1)); }
   .engine-tabs { gap: 4px; }
   .engine-tab { padding: 4px 9px; font-size: 12px; }
   .search-form { gap: 7px; }
-  .search-input { padding: 9px 11px; font-size: 13.5px; }
+  .search-input { padding: 9px 11px; font-size: calc(13.5px * var(--content-scale, 1)); }
 }
 /* 宽卡片：B 站列表自动排成 2~3 列，避免长条留白 */
 @container card (min-width: 560px) {
@@ -2562,7 +2568,7 @@ input[type="range"].slider {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
-  .cal-time { font-size: clamp(30px, 4.6cqw, 40px); }
+  .cal-time { font-size: calc(clamp(30px, 4.6cqw, 40px) * var(--content-scale, 1)); }
 }
 @media (max-width: 880px) {
   .topbar { padding: 20px 16px 10px; }
@@ -2590,7 +2596,7 @@ input[type="range"].slider {
   gap: 4px;
 }
 .card[data-size="xs"] .card-head { gap: 6px; }
-.card[data-size="xs"] .card-title { font-size: 11.5px; }
+.card[data-size="xs"] .card-title { font-size: calc(11.5px * var(--content-scale, 1)); }
 
 /* search：超矮时引擎胶囊收成输入框左侧下拉，单行极简 */
 .card[data-size="xs"][data-type="search"] .w-search {
@@ -2614,8 +2620,8 @@ input[type="range"].slider {
 .card[data-size="xs"] .engine-select:focus { border-color: var(--accent); }
 .card[data-size="xs"] .w-search .engine-tabs { display: none; }
 .card[data-size="xs"] .search-form { gap: 6px; flex: 1; min-width: 0; }
-.card[data-size="xs"] .search-input { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
-.card[data-size="xs"] .search-form .btn { padding: 6px 10px; font-size: 12.5px; border-radius: 9px; }
+.card[data-size="xs"] .search-input { padding: 6px 10px; font-size: calc(13px * var(--content-scale, 1)); border-radius: 9px; }
+.card[data-size="xs"] .search-form .btn { padding: 6px 10px; font-size: calc(12.5px * var(--content-scale, 1)); border-radius: 9px; }
 /* v12：xs 档（含 h:2 的紧凑搜索条）仍保持胶囊形，密度规则只收紧内边距，不改圆角 */
 .card[data-size="xs"][data-type="search"] .search-input { border-radius: 999px; }
 /* 非 search 卡：下拉只服务于搜索卡，其它卡一律不显示 */
@@ -2629,26 +2635,26 @@ input[type="range"].slider {
 /* 下列密度微调只作用于「详细大卡」；紧凑/网格模式有各自的固定尺寸 */
 .card[data-size="xs"] .cd-list:not(.is-compact):not(.is-grid) { gap: 4px; }
 .card[data-size="xs"] .cd-item:not(.is-compact):not(.is-grid) { padding: 5px 8px; border-radius: 9px; }
-.card[data-size="xs"] .cd-name { font-size: 11.5px; }
-.card[data-size="xs"] .cd-badge { font-size: 9.5px; padding: 1px 6px; }
+.card[data-size="xs"] .cd-name { font-size: calc(11.5px * var(--content-scale, 1)); }
+.card[data-size="xs"] .cd-badge { font-size: calc(9.5px * var(--content-scale, 1)); padding: 1px 6px; }
 .card[data-size="xs"] .cd-item:not(.is-compact):not(.is-grid) .cd-remain { margin-top: 2px; gap: 1px; }
-.card[data-size="xs"] .cd-remain strong { font-size: 15px; }
-.card[data-size="xs"] .cd-remain small { font-size: 10px; margin-right: 3px; }
+.card[data-size="xs"] .cd-remain strong { font-size: calc(15px * var(--content-scale, 1)); }
+.card[data-size="xs"] .cd-remain small { font-size: calc(10px * var(--content-scale, 1)); margin-right: 3px; }
 .card[data-size="xs"] .cd-sub { display: none; }
 /* xs 只留「天」；sm 留「天 XX时」；md/lg 才给到分秒（单位由 JS 按档位渲染） */
 
-/* world_clock：只剩城市 + HH:mm */
-.card[data-size="xs"] .wc-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+/* world_clock：只剩城市 + HH:mm（v13：胶囊间距收窄、城市名与时间各放大一档） */
+.card[data-size="xs"] .wc-grid { display: flex; flex-wrap: wrap; gap: 4px; }
 .card[data-size="xs"] .wc-item {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 5px;
   flex: 0 0 auto;
-  padding: 3px 9px;
+  padding: 2px 8px;
   border-radius: 999px;
 }
-.card[data-size="xs"] .wc-city { font-size: 10.5px; }
-.card[data-size="xs"] .wc-time { margin-top: 0; font-size: 13px; }
+.card[data-size="xs"] .wc-city { font-size: calc(12px * var(--content-scale, 1)); }
+.card[data-size="xs"] .wc-time { margin-top: 0; font-size: calc(15px * var(--content-scale, 1)); }
 .card[data-size="xs"] .wc-diff { display: none; }
 .card[data-size="xs"] .wc-date { display: none; }
 
@@ -2666,11 +2672,11 @@ input[type="range"].slider {
   padding: 2px 9px 2px 2px;
   border-radius: 999px;
 }
-.card[data-size="xs"] .live-avatar { width: 20px; height: 20px; }
+.card[data-size="xs"] .live-avatar { width: calc(20px * var(--content-scale, 1)); height: calc(20px * var(--content-scale, 1)); }
 .card[data-size="xs"] .live-avatar::after { inset: -1px; border-width: 1.5px; }
-.card[data-size="xs"] .live-initial { font-size: 10px; }
-.card[data-size="xs"] .live-name { font-size: 11px; }
-.card[data-size="xs"] .live-badge { font-size: 7.5px; padding: 0 3px; }
+.card[data-size="xs"] .live-initial { font-size: calc(10px * var(--content-scale, 1)); }
+.card[data-size="xs"] .live-name { font-size: calc(11px * var(--content-scale, 1)); }
+.card[data-size="xs"] .live-badge { font-size: calc(7.5px * var(--content-scale, 1)); padding: 0 3px; }
 .card[data-size="xs"] .live-room-title,
 .card[data-size="xs"] .live-meta,
 .card[data-size="xs"] .live-cover { display: none; }
@@ -2681,16 +2687,16 @@ input[type="range"].slider {
 
 /* calendar：只留时钟，月历隐藏 */
 .card[data-size="xs"] .cal-clock { margin-bottom: 2px; }
-.card[data-size="xs"] .cal-time { font-size: 19px; }
+.card[data-size="xs"] .cal-time { font-size: calc(19px * var(--content-scale, 1)); }
 .card[data-size="xs"] .cal-sub { display: none; }
 .card[data-size="xs"] .cal-grid,
 .card[data-size="xs"] .cal-bar { display: none; }
 
-/* weather：图标 + 温度单行 */
+/* weather：图标 + 温度单行（v13：图标放大一档，小卡也看得清） */
 .card[data-size="xs"] .wx-main { margin-bottom: 2px; gap: 8px; }
-.card[data-size="xs"] .wx-icon { font-size: 20px; }
-.card[data-size="xs"] .wx-temp { font-size: 21px; }
-.card[data-size="xs"] .wx-city { font-size: 12px; }
+.card[data-size="xs"] .wx-icon { font-size: calc(24px * var(--content-scale, 1)); }
+.card[data-size="xs"] .wx-temp { font-size: calc(21px * var(--content-scale, 1)); }
+.card[data-size="xs"] .wx-city { font-size: calc(12px * var(--content-scale, 1)); }
 .card[data-size="xs"] .wx-desc { display: none; }
 .card[data-size="xs"] .wx-sub,
 .card[data-size="xs"] .wx-stats,
@@ -2699,24 +2705,25 @@ input[type="range"].slider {
 /* rss_feed：标题一行，来源与时间收掉 */
 .card[data-size="xs"] .rss-list { gap: 3px; }
 .card[data-size="xs"] .rss-item { padding: 4px 8px; border-radius: 8px; }
-.card[data-size="xs"] .rss-title { font-size: 11.5px; -webkit-line-clamp: 1; }
+.card[data-size="xs"] .rss-title { font-size: calc(11.5px * var(--content-scale, 1)); -webkit-line-clamp: 1; }
 .card[data-size="xs"] .rss-meta { display: none; }
 
 /* todo_memo：只留输入与列表，便签和按钮收起 */
 .card[data-size="xs"] .todo-add { margin-bottom: 4px; gap: 5px; }
-.card[data-size="xs"] .todo-input { padding: 5px 9px; font-size: 12.5px; }
+.card[data-size="xs"] .todo-input { padding: 5px 9px; font-size: calc(12.5px * var(--content-scale, 1)); }
 .card[data-size="xs"] .todo-memo { display: none; }
 .card[data-size="xs"] .todo-item { padding: 3px 7px; }
-.card[data-size="xs"] .todo-text { font-size: 12.5px; }
+.card[data-size="xs"] .todo-text { font-size: calc(12.5px * var(--content-scale, 1)); }
 
 /* ---------------- sm：紧凑 ---------------- */
 .card[data-size="sm"] .cd-sub { display: none; }
-.card[data-size="sm"] .cd-remain strong { font-size: 17px; }
-/* 时钟：sm 只到分钟 + 时差，日期行收掉（md/lg 才回来） */
+.card[data-size="sm"] .cd-remain strong { font-size: calc(17px * var(--content-scale, 1)); }
+/* 时钟：sm 只到分钟 + 时差，日期行收掉（md/lg 才回来）；v13 字号放大、留白收紧 */
 .card[data-size="sm"] .wc-date { display: none; }
-.card[data-size="sm"] .wc-diff { font-size: 10px; }
-.card[data-size="sm"] .wc-time { font-size: 17px; }
-.card[data-size="sm"] .wc-item { padding: 6px 9px; }
+.card[data-size="sm"] .wc-diff { font-size: calc(11.5px * var(--content-scale, 1)); }
+.card[data-size="sm"] .wc-time { font-size: calc(19px * var(--content-scale, 1)); }
+.card[data-size="sm"] .wc-city { font-size: calc(12.5px * var(--content-scale, 1)); }
+.card[data-size="sm"] .wc-item { padding: 5px 8px; }
 /* 直播：sm 同样是单行胶囊（小头像 + 昵称），标题与已播时长一并收掉 */
 .card[data-size="sm"] .live-list {
   display: grid;
@@ -2734,24 +2741,25 @@ input[type="range"].slider {
 .card[data-size="sm"] .live-room-title,
 .card[data-size="sm"] .live-meta,
 .card[data-size="sm"] .live-cover { display: none; }
-.card[data-size="sm"] .live-avatar { width: 26px; height: 26px; }
-.card[data-size="sm"] .live-name { font-size: 12px; }
+.card[data-size="sm"] .live-avatar { width: calc(26px * var(--content-scale, 1)); height: calc(26px * var(--content-scale, 1)); }
+.card[data-size="sm"] .live-name { font-size: calc(12px * var(--content-scale, 1)); }
 /* 日历：sm 保留月历但收起秒数与副标题，给格子上限高度 */
 .card[data-size="sm"] .cal-sub { display: none; }
-.card[data-size="sm"] .cal-time { font-size: 22px; }
+.card[data-size="sm"] .cal-time { font-size: calc(22px * var(--content-scale, 1)); }
 .card[data-size="sm"] .cal-bar { margin-bottom: 5px; }
-.card[data-size="sm"] .cal-dow { padding: 2px 0 3px; font-size: 10px; }
-.card[data-size="sm"] .cal-day { font-size: 11.5px; border-radius: 7px; }
+.card[data-size="sm"] .cal-dow { padding: 2px 0 3px; font-size: calc(10px * var(--content-scale, 1)); }
+.card[data-size="sm"] .cal-day { font-size: calc(11.5px * var(--content-scale, 1)); border-radius: 7px; }
 /* 天气：sm 同时要塞下详情区与未来预报，两块都压成单行紧凑样式 */
 .card[data-size="sm"] .wx-stats { display: grid; gap: 4px; margin-bottom: 5px; }
+/* v13：单行短语胶囊，去掉标签行后垂直留白可以更紧；左右内边距收到 4px，
+   让「能见度 8.6km」这类最长短语在 sm 档 4 列布局下也完整显示 */
 .card[data-size="sm"] .wx-stat {
   display: flex;
   align-items: baseline;
   gap: 3px;
-  padding: 3px 5px;
+  padding: 3px 4px;
 }
-.card[data-size="sm"] .wx-stat-label { font-size: 9.5px; }
-.card[data-size="sm"] .wx-stat-value { margin-top: 0; font-size: 11px; }
+.card[data-size="sm"] .wx-stat-text { font-size: calc(clamp(12px, 3.1cqw, 12.5px) * var(--content-scale, 1)); }
 /* 未来预报：星期 · 图标 · 温度挤在同一行，才能在一屏内横排 3~4 天 */
 .card[data-size="sm"] .wx-days { display: grid; gap: 4px; }
 .card[data-size="sm"] .wx-day {
@@ -2761,18 +2769,20 @@ input[type="range"].slider {
   gap: 3px;
   padding: 4px 3px;
 }
-.card[data-size="sm"] .wx-day-name { font-size: 10px; }
-.card[data-size="sm"] .wx-day-icon { font-size: 13px; line-height: 1; }
-.card[data-size="sm"] .wx-day-temp { font-size: 10.5px; }
+/* v13：sm 档字号同样守住 12px 下限，避免小字发虚 */
+.card[data-size="sm"] .wx-day-name { font-size: calc(12px * var(--content-scale, 1)); }
+.card[data-size="sm"] .wx-day-icon { font-size: calc(17px * var(--content-scale, 1)); line-height: 1; }
+.card[data-size="sm"] .wx-day-temp { font-size: calc(12px * var(--content-scale, 1)); }
 .card[data-size="sm"] .wx-main { margin-bottom: 5px; }
-.card[data-size="sm"] .wx-icon { font-size: 24px; }
-.card[data-size="sm"] .wx-temp { font-size: 22px; }
+/* v13：sm 档主图标同步放大到 34px，与 md/lg 视觉一致 */
+.card[data-size="sm"] .wx-icon { font-size: calc(34px * var(--content-scale, 1)); }
+.card[data-size="sm"] .wx-temp { font-size: calc(22px * var(--content-scale, 1)); }
 .card[data-size="sm"] .wx-sub { margin-bottom: 5px; }
-.card[data-size="sm"] .wx-desc { font-size: 11px; }
+.card[data-size="sm"] .wx-desc { font-size: calc(12px * var(--content-scale, 1)); }
 /* RSS：sm 收起来源名，只留时间 */
 .card[data-size="sm"] .rss-meta .rss-source { display: none; }
 /* 待办：sm 便签压到 2 行高度 */
-.card[data-size="sm"] .todo-memo { max-height: 48px; font-size: 12px; }
+.card[data-size="sm"] .todo-memo { max-height: 48px; font-size: calc(12px * var(--content-scale, 1)); }
 
 /* ---------------- md：标准 —— 完整显示基础信息 ---------------- */
 .card[data-size="md"] .wc-date { display: block; }
@@ -2808,47 +2818,49 @@ input[type="range"].slider {
   border-radius: 14px;
   height: 100%;
 }
-.card[data-size="lg"] .live-avatar { width: 40px; height: 40px; }
-.card[data-size="lg"] .live-name { font-size: 14px; }
-.card[data-size="lg"] .live-room-title { font-size: 12.5px; white-space: normal; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; }
+.card[data-size="lg"] .live-avatar { width: calc(40px * var(--content-scale, 1)); height: calc(40px * var(--content-scale, 1)); }
+.card[data-size="lg"] .live-name { font-size: calc(14px * var(--content-scale, 1)); }
+.card[data-size="lg"] .live-room-title { font-size: calc(12.5px * var(--content-scale, 1)); white-space: normal; -webkit-line-clamp: 2; display: -webkit-box; -webkit-box-orient: vertical; }
 .card[data-size="lg"] .wc-grid {
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-  gap: 10px;
+  gap: 9px;
 }
-.card[data-size="lg"] .wc-item { padding: 10px 12px; }
-.card[data-size="lg"] .wc-time { font-size: 25px; }
+.card[data-size="lg"] .wc-item { padding: 9px 11px; }
+.card[data-size="lg"] .wc-time { font-size: calc(29px * var(--content-scale, 1)); }
+.card[data-size="lg"] .wc-city { font-size: calc(14px * var(--content-scale, 1)); }
 .card[data-size="lg"] .cd-list:not(.is-compact):not(.is-grid) { gap: 10px; }
 .card[data-size="lg"] .cd-item:not(.is-compact):not(.is-grid) { padding: 13px 15px; }
-.card[data-size="lg"] .cd-remain strong { font-size: clamp(20px, 4.2cqw, 30px); }
+.card[data-size="lg"] .cd-remain strong { font-size: calc(clamp(20px, 4.2cqw, 30px) * var(--content-scale, 1)); }
 .card[data-size="lg"] .rss-item { padding: 11px 13px; }
-.card[data-size="lg"] .rss-title { font-size: 14px; -webkit-line-clamp: 3; }
+.card[data-size="lg"] .rss-title { font-size: calc(14px * var(--content-scale, 1)); -webkit-line-clamp: 3; }
 /* 日历：lg 字号放开，格子更舒展 */
-.card[data-size="lg"] .cal-time { font-size: clamp(30px, 4.4cqw, 42px); }
-.card[data-size="lg"] .cal-sub { font-size: 13px; }
+.card[data-size="lg"] .cal-time { font-size: calc(clamp(30px, 4.4cqw, 42px) * var(--content-scale, 1)); }
+.card[data-size="lg"] .cal-sub { font-size: calc(13px * var(--content-scale, 1)); }
 .card[data-size="lg"] .cal-bar { margin-bottom: 10px; }
-.card[data-size="lg"] .cal-month { font-size: 15px; }
-.card[data-size="lg"] .cal-dow { font-size: 11.5px; padding: 5px 0 7px; }
-.card[data-size="lg"] .cal-day { font-size: 13px; }
-/* 天气：lg 图标与温度放大，七天卡片加高 */
-.card[data-size="lg"] .wx-icon { font-size: clamp(30px, 5cqw, 44px); }
-.card[data-size="lg"] .wx-temp { font-size: clamp(32px, 6cqw, 46px); }
-.card[data-size="lg"] .wx-city { font-size: 15px; }
+.card[data-size="lg"] .cal-month { font-size: calc(15px * var(--content-scale, 1)); }
+.card[data-size="lg"] .cal-dow { font-size: calc(11.5px * var(--content-scale, 1)); padding: 5px 0 7px; }
+.card[data-size="lg"] .cal-day { font-size: calc(13px * var(--content-scale, 1)); }
+/* 天气：lg 图标与温度放大，七天卡片加高（v13：预报图标与温度同步加大） */
+.card[data-size="lg"] .wx-icon { font-size: calc(clamp(36px, 6cqw, 52px) * var(--content-scale, 1)); }
+.card[data-size="lg"] .wx-temp { font-size: calc(clamp(32px, 6cqw, 46px) * var(--content-scale, 1)); }
+.card[data-size="lg"] .wx-city { font-size: calc(15px * var(--content-scale, 1)); }
 .card[data-size="lg"] .wx-day { padding: 9px 6px; }
-.card[data-size="lg"] .wx-day-icon { font-size: 19px; }
-.card[data-size="lg"] .wx-day-temp { font-size: 12px; }
+.card[data-size="lg"] .wx-day-name { font-size: calc(12.5px * var(--content-scale, 1)); }
+.card[data-size="lg"] .wx-day-icon { font-size: calc(23px * var(--content-scale, 1)); }
+.card[data-size="lg"] .wx-day-temp { font-size: calc(13px * var(--content-scale, 1)); }
 /* 待办：lg 便签给足高度，条目更松 */
 .card[data-size="lg"] .todo-list { gap: 6px; }
 .card[data-size="lg"] .todo-item { padding: 7px 10px; }
-.card[data-size="lg"] .todo-text { font-size: 13.5px; }
-.card[data-size="lg"] .todo-memo { max-height: 140px; font-size: 13px; }
+.card[data-size="lg"] .todo-text { font-size: calc(13.5px * var(--content-scale, 1)); }
+.card[data-size="lg"] .todo-memo { max-height: 140px; font-size: calc(13px * var(--content-scale, 1)); }
 /* 搜索：lg 放开输入框高度 */
-.card[data-size="lg"] .search-input { padding: 11px 14px; font-size: 14.5px; }
-.card[data-size="lg"] .search-form .btn { padding: 11px 18px; font-size: 14px; }
+.card[data-size="lg"] .search-input { padding: 11px 14px; font-size: calc(14.5px * var(--content-scale, 1)); }
+.card[data-size="lg"] .search-form .btn { padding: 11px 18px; font-size: calc(14px * var(--content-scale, 1)); }
 
 /* 世界时钟的日期行：默认在 md/lg 出现，xs/sm 收起 */
 .wc-date {
   margin-top: 1px;
-  font-size: clamp(9.5px, 2.3cqw, 11px);
+  font-size: calc(clamp(10.5px, 2.5cqw, 12px) * var(--content-scale, 1));
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
@@ -3175,6 +3187,14 @@ input[type="range"].slider {
 const WEEKDAY_NAMES = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
 const MONTH_HEADERS = ['一', '二', '三', '四', '五', '六', '日'];
 
+/* v13：内容缩放倍率。单个组件 80%~150%，全局 85%~130%，两者相乘生效。
+   只影响卡片内部字号/图标，不影响卡片外框的网格占位。 */
+const CONTENT_SCALE_MIN = 0.8;
+const CONTENT_SCALE_MAX = 1.5;
+const CONTENT_SCALE_DEFAULT = 1;
+const GLOBAL_SCALE_MIN = 0.85;
+const GLOBAL_SCALE_MAX = 1.3;
+
 const SUN_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">' +
   '<circle cx="12" cy="12" r="4"></circle>' +
@@ -3200,6 +3220,8 @@ const FALLBACK_CONFIG = {
     openInNewTab: true,
     // 默认搜索引擎：留空表示使用 searchEngines 第一项
     defaultEngineId: 'baidu',
+    // 全局内容缩放：与单组件 contentScale 相乘（85% ~ 130%）
+    contentScale: 1,
     background: {
       mode: 'auto',
       value: '',
@@ -3735,6 +3757,16 @@ function normalizeConfig(raw) {
           colSpan: clampCols(w) > 12 ? 2 : 1,
           config: item.config && typeof item.config === 'object' && !Array.isArray(item.config) ? clone(item.config) : {}
         };
+        // v13：单组件内容缩放倍率（80%~150%）。旧配置没有这个字段时不写入，
+        // 读取时统一按 1.0 处理（见 widgetContentScale），因此无需迁移旧数据。
+        if (out.config.contentScale !== undefined && out.config.contentScale !== null) {
+          const scale = Number(out.config.contentScale);
+          if (Number.isFinite(scale)) {
+            out.config.contentScale = Math.min(CONTENT_SCALE_MAX, Math.max(CONTENT_SCALE_MIN, scale));
+          } else {
+            delete out.config.contentScale;
+          }
+        }
         if (Number.isFinite(Number(item.x)) && item.x !== null && item.x !== undefined && item.x !== '') {
           out.x = clampCols(item.x);
         }
@@ -3811,6 +3843,8 @@ function normalizeConfig(raw) {
       theme: ['auto', 'dark', 'light'].indexOf(settings.theme) !== -1 ? settings.theme : 'auto',
       openInNewTab: typeof settings.openInNewTab === 'boolean' ? settings.openInNewTab : true,
       defaultEngineId: defaultEngineId,
+      // v13：全局内容缩放倍率（85%~130%），旧配置缺省按 1.0
+      contentScale: clampNumber(settings.contentScale, GLOBAL_SCALE_MIN, GLOBAL_SCALE_MAX, 1),
       background: {
         mode: ['auto', 'gradient', 'solid', 'image', 'wallpaper', 'none'].indexOf(background.mode) !== -1 ? background.mode : 'auto',
         value: typeof background.value === 'string' ? background.value : '',
@@ -4487,9 +4521,13 @@ registerWidget('countdown', {
       },
       // 密度档位变化：单位数量不同，必须立刻重绘当前读数
       resize: function (nextTier) {
-        if (!nextTier || nextTier === tier) return;
-        tier = nextTier;
-        tick(Date.now());
+        if (!nextTier) return;
+        // v13：档位没变也要重算截断——内容缩放改了字号但卡片外框尺寸不变，
+        // 早退会让放大后的列表底部被裁掉。
+        if (nextTier !== tier) {
+          tier = nextTier;
+          tick(Date.now());
+        }
         if (fitter) fitter.refit();
       },
       tick: tick,
@@ -6245,9 +6283,12 @@ registerWidget('world_clock', {
       tick: function (now) { if (rows.length) tick(new Date(now)); },
       // 档位切换：时间精度不同，立刻重绘一遍
       resize: function (nextTier) {
-        if (!nextTier || nextTier === tier) return;
-        tier = nextTier;
-        tick(new Date());
+        if (!nextTier) return;
+        // v13：档位未变（内容缩放没改变卡片外框）时仍要重算截断行数
+        if (nextTier !== tier) {
+          tier = nextTier;
+          tick(new Date());
+        }
         if (fitter) fitter.refit();
       },
       update: function (next) {
@@ -7411,7 +7452,10 @@ registerWidget('quick_links', {
       const rows = Math.max(1, Math.ceil(visible / cols));
       const cellW = w / cols;
       const cellH = h / rows;
-      const size = Math.round(Math.max(48, Math.min(64, Math.min(cellW * 0.62, cellH * 0.58))));
+      const baseSize = Math.round(Math.max(48, Math.min(64, Math.min(cellW * 0.62, cellH * 0.58))));
+      // v13：图标尺寸不随 --content-scale 自动变化（它由 JS 算出来写成 px），
+      // 这里手动乘上生效倍率，保证快捷导航的图标也随内容一起放大缩小。
+      const size = Math.round(baseSize * effectiveContentScale(widget));
       if (Math.abs(size - lastIconSize) < 1) return;
       lastIconSize = size;
       root.style.setProperty('--ql-icon-size', size + 'px');
@@ -8456,9 +8500,12 @@ registerWidget('weather', {
       // 未挂载或处于隐藏标签页时量不到高度，保持现状，等下次 resize 再判
       if (!h) return;
 
-      const showExtras = h >= 110;
-      const showAllStats = h > 180;
-      const showDays = h > 180;
+      // v13：内容放大后每块占用更多高度，阈值必须同比放大，
+      // 否则 150% 时仍按 110px 判断「放得下」，底部会被裁掉。
+      const scale = effectiveContentScale(widget);
+      const showExtras = h >= 110 * scale;
+      const showAllStats = h > 180 * scale;
+      const showDays = h > 180 * scale;
 
       if (statsEl) {
         // 「今日高低温」是最低档也要保留的信息，其余按高度取舍
@@ -8531,26 +8578,30 @@ registerWidget('weather', {
       if (!multiCity) {
         const stats = el('div', 'wx-stats');
         statsEl = stats;
-        function stat(key, label, value) {
-          if (value === null || value === undefined || value === '') return;
+        /**
+         * v13：胶囊改成一个完整短语（如「东南风 10km/h」「湿度 96%」），
+         * 不再拆成「标签 + 数值」两行。文案更短、字号更大，既不会出现
+         * 省略号截断，也省下标签行的高度，多出的空间留给预报区。
+         */
+        function stat(key, text) {
+          if (!text) return;
           const box = el('div', 'wx-stat');
           box.dataset.statKey = key;
-          box.appendChild(el('div', 'wx-stat-label', label));
-          box.appendChild(el('div', 'wx-stat-value', value));
+          box.appendChild(el('div', 'wx-stat-text', text));
           stats.appendChild(box);
         }
         if (Number.isFinite(payload.todayMax) && Number.isFinite(payload.todayMin)) {
-          stat('today', '今日', Math.round(payload.todayMax) + '° / ' + Math.round(payload.todayMin) + '°');
+          stat('today', '今日 ' + Math.round(payload.todayMax) + '°/' + Math.round(payload.todayMin) + '°');
         }
-        if (Number.isFinite(payload.humidity)) stat('humidity', '湿度', Math.round(payload.humidity) + '%');
+        if (Number.isFinite(payload.humidity)) stat('humidity', '湿度 ' + Math.round(payload.humidity) + '%');
         if (Number.isFinite(payload.wind)) {
           const dir = windDirText(payload.windDir);
-          stat('wind', '风力', (dir ? dir + ' ' : '') + Math.round(payload.wind) + ' km/h');
+          stat('wind', (dir ? dir + ' ' : '') + Math.round(payload.wind) + 'km/h');
         }
         if (Number.isFinite(payload.visibility)) {
-          stat('visibility', '能见度', (payload.visibility / 1000).toFixed(1) + ' km');
+          stat('visibility', '能见度 ' + (payload.visibility / 1000).toFixed(1) + 'km');
         }
-        if (Number.isFinite(payload.todayPop)) stat('pop', '降水概率', Math.round(payload.todayPop) + '%');
+        if (Number.isFinite(payload.todayPop)) stat('pop', '降水 ' + Math.round(payload.todayPop) + '%');
         if (stats.children.length) root.appendChild(stats);
       }
 
@@ -8983,6 +9034,40 @@ function clampCols(value) {
   return Math.min(MAX_COLS, Math.max(MIN_COLS, Math.round(num)));
 }
 
+/* ------------------- v13：内容缩放倍率读取与落地 ------------------- */
+
+/** 单个组件的内容缩放倍率；旧配置没有这个字段时按 1.0 处理。 */
+function widgetContentScale(widget) {
+  const raw = widget && widget.config ? Number(widget.config.contentScale) : NaN;
+  if (!Number.isFinite(raw)) return CONTENT_SCALE_DEFAULT;
+  return Math.min(CONTENT_SCALE_MAX, Math.max(CONTENT_SCALE_MIN, raw));
+}
+
+/** 全局内容缩放倍率；旧配置没有这个字段时按 1.0 处理。 */
+function globalContentScale() {
+  const settings = state.config && state.config.settings ? state.config.settings : {};
+  const raw = Number(settings.contentScale);
+  if (!Number.isFinite(raw)) return 1;
+  return Math.min(GLOBAL_SCALE_MAX, Math.max(GLOBAL_SCALE_MIN, raw));
+}
+
+/** 实际生效倍率 = 单组件倍率 × 全局倍率（两者相乘，见需求「全局总控兜底」）。 */
+function effectiveContentScale(widget) {
+  return widgetContentScale(widget) * globalContentScale();
+}
+
+/**
+ * 把生效倍率写到卡片 CSS 变量上。
+ * 组件内部所有字号/图标都用 calc(基准 * var(--content-scale, 1)) 驱动，
+ * 因此只改这一个变量即可整体等比缩放，卡片外框的网格占位完全不受影响。
+ */
+function applyContentScale(card, widget) {
+  if (!card) return;
+  const scale = effectiveContentScale(widget);
+  // 保留 3 位小数，避免 0.8×0.85 这类乘积在属性里长得像乱码
+  card.style.setProperty('--content-scale', String(Math.round(scale * 1000) / 1000));
+}
+
 /** 把任意宽度收拢到最近的预设档位（表单/新增默认值用）。 */
 function snapWidth(value) {
   const num = Number(value);
@@ -9116,7 +9201,10 @@ function syncBodyTiny(card) {
   const padTop = parseFloat(style.paddingTop) || 0;
   const padBottom = parseFloat(style.paddingBottom) || 0;
   const innerH = body.clientHeight - padTop - padBottom;
-  card.classList.toggle('is-body-tiny', innerH < 24);
+  // v13：一行文本所需高度随内容缩放上升，24px 的门槛要同步换算，
+  // 否则放大到 150% 时明明放不下一行，却仍按「不tiny」渲染出半截内容。
+  const scale = Number(card.style.getPropertyValue('--content-scale')) || 1;
+  card.classList.toggle('is-body-tiny', innerH < 24 * scale);
 }
 
 /**
@@ -9180,6 +9268,8 @@ function createCardElement(widget) {
   card.dataset.widgetId = widget.id;
   card.dataset.type = widget.type;
   applyCardSize(card, widget);
+  // v13：内容缩放倍率（单组件 × 全局），只驱动内部字号，不动外框
+  applyContentScale(card, widget);
   // 按真实像素宽高打上 data-size="xs|sm|md|lg"，驱动各组件四档信息密度
   watchCardSize(card);
 
@@ -9764,6 +9854,7 @@ function patchWidgetCard(widget, reason) {
 
   record.widget = widget;
   applyCardSize(record.card, widget);
+  applyContentScale(record.card, widget);
 
   const titleEl = record.card.querySelector('.card-title');
   if (titleEl) titleEl.textContent = cardTitleText(widget);
@@ -10482,6 +10573,9 @@ function buildWidgetEditor(widget) {
   });
   wrap.appendChild(formField('卡片高度', heightLine, '每行 24px，范围 ' + MIN_ROWS + ' ~ ' + MAX_ROWS + ' 行。'));
 
+  // v13：内容显示大小（80% ~ 150%）——只放大/缩小卡片内部内容，卡片外框不变
+  wrap.appendChild(buildContentScaleField(widget));
+
   // 自定义预设：一键把卡片锁定到 5 个标准档位之一（等价于拖手柄磁吸）
   const presetRow = el('div', 'preset-row');
   const presetButtons = [];
@@ -10536,6 +10630,116 @@ function buildWidgetEditor(widget) {
   }
 
   return wrap;
+}
+
+/**
+ * v13：单组件「内容显示大小」滑块（80% ~ 150%）+ 100% 重置。
+ * 只改组件内部字号/图标（通过卡片上的 --content-scale 变量），卡片外框与网格占位不变。
+ * 拖动即时预览，节流自动落盘；每次调节后重算该卡片内容高度，避免放大后被裁切。
+ */
+function buildContentScaleField(widget) {
+  const slider = el('input', 'input');
+  slider.type = 'range';
+  slider.min = String(Math.round(CONTENT_SCALE_MIN * 100));
+  slider.max = String(Math.round(CONTENT_SCALE_MAX * 100));
+  slider.step = '5';
+  slider.dataset.role = 'cs-slider';
+  slider.value = String(Math.round(widgetContentScale(widget) * 100));
+
+  const out = el('span', 'size-out');
+  out.dataset.role = 'cs-out';
+
+  const resetBtn = el('button', 'mini-btn', '100% 重置');
+  resetBtn.type = 'button';
+  resetBtn.dataset.role = 'cs-reset';
+  resetBtn.title = '把内容显示大小恢复到 100%';
+
+  const line = el('div', 'size-line');
+  line.appendChild(slider);
+  line.appendChild(out);
+  line.appendChild(resetBtn);
+
+  function paint(value) {
+    const pct = Math.round(value * 100);
+    out.textContent = pct + '%';
+    // 全局倍率不是 100% 时，把实际生效比例也标出来，避免用户误以为滑块没生效
+    const globalPct = Math.round(globalContentScale() * 100);
+    out.title = globalPct === 100
+      ? '等效 ' + pct + '%'
+      : '卡片内 ' + pct + '% × 全局 ' + globalPct + '% = 实际 ' + Math.round(value * globalPct) + '%';
+  }
+
+  function commit(value, immediate) {
+    const pct = Math.round(Math.min(CONTENT_SCALE_MAX, Math.max(CONTENT_SCALE_MIN, value)) * 100) / 100;
+    // 100% 视为「没有自定义」：直接摘掉字段，保持配置干净、与旧配置同形
+    if (pct === CONTENT_SCALE_DEFAULT) delete widget.config.contentScale;
+    else widget.config.contentScale = pct;
+    slider.value = String(Math.round(pct * 100));
+    paint(pct);
+    widgetCtx.notifyChange(widget);
+    reflowCardAfterScale(widget);
+    if (immediate) scheduleSave(0);
+  }
+
+  slider.addEventListener('input', function () {
+    commit(Number(slider.value) / 100, false);
+  });
+  // 松手立刻落盘一次，不等节流窗口
+  slider.addEventListener('change', function () {
+    commit(Number(slider.value) / 100, true);
+  });
+
+  resetBtn.addEventListener('click', function () {
+    commit(CONTENT_SCALE_DEFAULT, true);
+  });
+
+  paint(widgetContentScale(widget));
+  return formField('内容显示大小', line,
+    '80% ~ 150%，只缩放卡片内部内容，不改变卡片外框大小；放大后会自动重算换行与列表截断，避免底部被裁切。');
+}
+
+/**
+ * v13：内容缩放变化后，立即重算该卡片的内容高度。
+ * 字号改动要等一次布局才量得到新尺寸，所以在 rAF 里重新取 rect 并走 notifyCardSize：
+ * 它会把新的档位发给组件 resize()，天气据此重判分级展示、列表据此重算截断条数。
+ */
+function reflowCardAfterScale(widget) {
+  const record = widgetInstances.get(widget.id);
+  if (!record || !record.card) return;
+  const card = record.card;
+
+  function run() {
+    if (!card.isConnected) return;
+    const rect = card.getBoundingClientRect();
+    const tier = resolveSizeTier(rect.width, rect.height);
+    if (card.dataset.size !== tier) card.dataset.size = tier;
+    notifyCardSize(card, tier, rect.width, rect.height);
+    // 组件自身的截断器/分级逻辑再兜一次，确保放大后不会露出半截
+    if (record.inst && typeof record.inst.resize === 'function') {
+      try {
+        record.inst.resize(tier, { width: rect.width, height: rect.height });
+      } catch (err) {
+        console.error('内容缩放后重算失败：' + (err && err.message ? err.message : err));
+      }
+    }
+  }
+
+  if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run);
+  else run();
+}
+
+/**
+ * v13：全局内容缩放变化后，所有卡片都要重算一遍内容高度。
+ * 全局倍率乘进每张卡片的 --content-scale，字号的改变不会触发 ResizeObserver，
+ * 所以必须主动走一次与 reflowCardAfterScale 相同的重算流程。
+ */
+function reflowAllCardsAfterScale() {
+  state.config.widgets.forEach(function (widget) {
+    const record = widgetInstances.get(widget.id);
+    if (!record || !record.card) return;
+    applyContentScale(record.card, widget);
+    reflowCardAfterScale(widget);
+  });
 }
 
 function refreshWidgetRowTitle(widget) {
@@ -10788,6 +10992,58 @@ function closeSettingsModal() {
 }
 
 /** 默认搜索引擎下拉：所有搜索卡片与新建卡片都以它为初始引擎。 */
+/**
+ * v13：全局设置里的「全局内容缩放」区（85% ~ 130%）。
+ * 与每张卡片自己的「内容显示大小」相乘生效，用于整体兜底微调可读性。
+ */
+function buildGlobalContentScaleField(settings) {
+  const slider = el('input', 'input');
+  slider.type = 'range';
+  slider.min = String(Math.round(GLOBAL_SCALE_MIN * 100));
+  slider.max = String(Math.round(GLOBAL_SCALE_MAX * 100));
+  slider.step = '5';
+  slider.value = String(Math.round(globalContentScale() * 100));
+
+  const out = el('span', 'size-out');
+
+  const resetBtn = el('button', 'mini-btn', '100% 重置');
+  resetBtn.type = 'button';
+  resetBtn.title = '把全局内容缩放恢复到 100%';
+
+  const line = el('div', 'size-line');
+  line.appendChild(slider);
+  line.appendChild(out);
+  line.appendChild(resetBtn);
+
+  function paint(pct) {
+    out.textContent = pct + '%';
+  }
+
+  function commit(pct, immediate) {
+    const value = Math.min(GLOBAL_SCALE_MAX, Math.max(GLOBAL_SCALE_MIN, pct / 100));
+    settings.contentScale = value;
+    slider.value = String(Math.round(value * 100));
+    paint(Math.round(value * 100));
+    // 全局倍率进每张卡片的 --content-scale，改完必须整体重算内容高度
+    reflowAllCardsAfterScale();
+    if (immediate) scheduleSave(0);
+  }
+
+  slider.addEventListener('input', function () {
+    commit(Number(slider.value), false);
+  });
+  slider.addEventListener('change', function () {
+    commit(Number(slider.value), true);
+  });
+  resetBtn.addEventListener('click', function () {
+    commit(100, true);
+  });
+
+  paint(Math.round(globalContentScale() * 100));
+  return formField('全局内容缩放', line,
+    '85% ~ 130%，对所有卡片整体生效，并与每张卡片的「内容显示大小」相乘（例如 120% × 125% = 150%）。只缩放内部内容，不改变卡片外框。');
+}
+
 function buildDefaultEngineField(settings) {
   const select = el('select', 'input');
   settings.searchEngines.forEach(function (engine) {
@@ -10962,6 +11218,9 @@ function renderSettingsModal() {
   dom.settingsBody.appendChild(formField('主题', themeSelect));
 
   dom.settingsBody.appendChild(buildDefaultEngineField(settings));
+
+  // v13：全局内容缩放（与单组件倍率相乘生效）
+  dom.settingsBody.appendChild(buildGlobalContentScaleField(settings));
 
   const newTabRow = el('div', 'form-check');
   const newTab = el('input');
