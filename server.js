@@ -1462,6 +1462,26 @@ function pickBiliFace(item) {
   return '';
 }
 
+/**
+ * 统一 live_time：优先产出「秒级 Unix 时间戳」（number）。
+ * B 站不同接口给的格式不一致，这里全部兜住：
+ *   - 纯数字（可带小数）：按秒级时间戳处理；13 位则视为毫秒并折回秒
+ *   - "YYYY-MM-DD HH:mm:ss" 日期串：原样返回，交给前端按 +08:00 解析
+ *   - 缺失 / 非法 / <= 0：一律返回 0（前端据此不渲染已播时长行，绝不编造「刚刚开播」）
+ */
+function normalizeBiliLiveTime(raw) {
+  if (raw == null) return 0;
+  const text = String(raw).trim();
+  if (!text) return 0;
+  if (/^\d+(\.\d+)?$/.test(text)) {
+    const num = Number(text);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    // 13 位是毫秒级时间戳，折回秒，保持前端口径统一
+    return num > 1e12 ? Math.floor(num / 1000) : Math.floor(num);
+  }
+  return text;
+}
+
 /** 统一 roomid 为字符串，兼容 B 站返回数字或字符串。 */
 function normalizeBiliLiveItem(item) {
   if (!isPlainObject(item)) return null;
@@ -1487,7 +1507,7 @@ function normalizeBiliLiveItem(item) {
       : typeof item.area_name === 'string'
         ? item.area_name
         : '',
-    live_time: item.live_time != null ? String(item.live_time) : '',
+    live_time: normalizeBiliLiveTime(item.live_time),
     cover: absoluteUrl(item.cover || item.keyframe || item.system_cover || ''),
     link: `https://live.bilibili.com/${room}`
   };

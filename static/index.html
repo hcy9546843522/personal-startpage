@@ -1086,6 +1086,7 @@ body.is-editing .card[data-type="quick_links"] {
   .live-name.is-clipped:hover .live-name-text { animation: none; }
 }
 .live-room-title { margin-top: 2px; font-size: calc(12px * var(--content-scale, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 详细大卡的一行高度预算（条目 71px + 列表间距 8px ≈ 80px），JS 按它算能放几行 */
 .live-meta { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: calc(11px * var(--content-scale, 1)); color: var(--muted); }
 .live-area { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); }
 .live-dur { font-variant-numeric: tabular-nums; }
@@ -2886,6 +2887,157 @@ input[type="range"].slider {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ================================================================== */
+/* v17：B 站直播「连续网格面积最大化」弹性模板                          */
+/*                                                                     */
+/* 旧 v16 用 .is-detail / .is-compact 二元硬切换：人数或卡片尺寸稍一变   */
+/* 就整块换版，且从不计算「当前宽高到底能排出多好的网格」。v17 改由 JS   */
+/* 求解器把 --cols（列数）、--cell-h（行高）、--grid-gap（间距）写进     */
+/* .live-list，卡片内部尺寸全部是 cellH 的连续函数；data-live-mode 只     */
+/* 声明信息层级（auto 智能自适应 / pill 单行胶囊 / list 详细列表），      */
+/* 不再决定具体像素。                                                   */
+/* ================================================================== */
+
+.w-bili-live .live-list[data-live-mode] {
+  display: grid !important;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)) !important;
+  grid-auto-rows: var(--cell-h, 44px) !important;
+  align-content: start !important;
+  align-items: stretch !important;
+  gap: var(--grid-gap, 8px) !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+/* ---- 弹性单卡：内边距、圆角、间距全部按行高等比缩放 ---- */
+.w-bili-live .live-list[data-live-mode] > .live-item {
+  display: flex !important;
+  align-items: center !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-width: none !important;
+  width: auto !important;
+  gap: calc(var(--cell-h, 44px) * 0.14) !important;
+  padding: calc(var(--cell-h, 44px) * 0.1) calc(var(--cell-h, 44px) * 0.15) !important;
+  border-radius: clamp(9px, calc(var(--cell-h, 44px) * 0.26), 16px) !important;
+  overflow: hidden !important;
+}
+
+/* 主信息区垂直居中：行高不足收掉副标题时，主播名自动落到正中 */
+.w-bili-live .live-list[data-live-mode] .live-main {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+/* ---- 连续比例缩放的三组尺寸 ---- */
+.w-bili-live .live-list[data-live-mode] .live-avatar {
+  width: clamp(24px, calc(var(--cell-h, 44px) * 0.62), 48px) !important;
+  height: clamp(24px, calc(var(--cell-h, 44px) * 0.62), 48px) !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-avatar::after {
+  inset: clamp(-3px, calc(var(--cell-h, 44px) * -0.05), -2px) !important;
+  border-width: clamp(1.5px, calc(var(--cell-h, 44px) * 0.035), 2px) !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-initial {
+  font-size: clamp(11px, calc(var(--cell-h, 44px) * 0.3), 20px) !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-title-row {
+  gap: clamp(4px, calc(var(--cell-h, 44px) * 0.09), 8px) !important;
+  min-width: 0 !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-badge {
+  font-size: clamp(8px, calc(var(--cell-h, 44px) * 0.115), 11px) !important;
+  padding: 0.06em 0.42em !important;
+  letter-spacing: .04em !important;
+  border-radius: clamp(4px, calc(var(--cell-h, 44px) * 0.08), 6px) !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-name {
+  font-size: clamp(12px, calc(var(--cell-h, 44px) * 0.21), 16px) !important;
+  line-height: 1.2 !important;
+}
+
+/* ---- 副标题（直播间标题）：行高 >= 54px 才露出，否则整行不占位 ---- */
+.w-bili-live .live-list[data-live-mode]:not(.has-sub) .live-room-title { display: none !important; }
+.w-bili-live .live-list[data-live-mode].has-sub .live-room-title {
+  display: block !important;
+  margin-top: calc(var(--cell-h, 44px) * 0.03) !important;
+  font-size: clamp(11px, calc(var(--cell-h, 44px) * 0.16), 13px) !important;
+  line-height: 1.25 !important;
+  color: var(--muted) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  -webkit-line-clamp: unset !important;
+  -webkit-box-orient: horizontal !important;
+}
+
+/* ---- 第三行元信息（分区 + 已播时长）：行高 >= 74px 才露出 ---- */
+/* 只有拿到可信 live_time 时前端才会生成 .live-meta，这里只负责尺寸与显隐 */
+.w-bili-live .live-list[data-live-mode]:not(.has-meta) .live-meta { display: none !important; }
+.w-bili-live .live-list[data-live-mode].has-meta .live-meta {
+  display: flex !important;
+  margin-top: calc(var(--cell-h, 44px) * 0.04) !important;
+  gap: clamp(5px, calc(var(--cell-h, 44px) * 0.12), 9px) !important;
+  font-size: clamp(10px, calc(var(--cell-h, 44px) * 0.14), 12px) !important;
+  line-height: 1.2 !important;
+}
+.w-bili-live .live-list[data-live-mode] .live-area {
+  padding: 0.08em 0.42em !important;
+  border-radius: 4px !important;
+}
+
+/* 网格里的封面会破坏连续缩放，一律不渲染（lazy 图不下载，零带宽） */
+.w-bili-live .live-list[data-live-mode] .live-cover { display: none !important; }
+
+/* ---- pill：强制单行胶囊（头像 + LIVE 标 + 主播名，一行到底） ---- */
+.w-bili-live .live-list[data-live-mode="pill"] > .live-item {
+  border-radius: 999px !important;
+  padding: 0 calc(var(--cell-h, 36px) * 0.22) 0 calc(var(--cell-h, 36px) * 0.05) !important;
+  gap: calc(var(--cell-h, 36px) * 0.1) !important;
+}
+.w-bili-live .live-list[data-live-mode="pill"] .live-avatar {
+  width: clamp(20px, calc(var(--cell-h, 36px) * 0.62), 26px) !important;
+  height: clamp(20px, calc(var(--cell-h, 36px) * 0.62), 26px) !important;
+}
+.w-bili-live .live-list[data-live-mode="pill"] .live-name {
+  font-size: clamp(11px, calc(var(--cell-h, 36px) * 0.33), 13px) !important;
+}
+.w-bili-live .live-list[data-live-mode="pill"] .live-room-title,
+.w-bili-live .live-list[data-live-mode="pill"] .live-meta,
+.w-bili-live .live-list[data-live-mode="pill"] .live-cover { display: none !important; }
+
+/* ---- list：强制详细列表（单列大卡，标题与元信息常驻） ---- */
+.w-bili-live .live-list[data-live-mode="list"] { grid-template-columns: 1fr !important; }
+.w-bili-live .live-list[data-live-mode="list"] .live-room-title { display: block !important; }
+.w-bili-live .live-list[data-live-mode="list"] .live-meta { display: flex !important; }
+
+/* 截断器用 hidden 隐藏条目：必须压过上面所有 !important 的 display，
+   否则隐藏掉的卡片会继续占格、把「还有 N 位开播」和网格一起顶爆 */
+.w-bili-live .live-list[data-live-mode] > .live-item[hidden] { display: none !important; }
+
+/* ---- 底部状态栏：「还有 N 位开播 / 收起」独占一行流式占位 ---- */
+/* 关键点：独立 flex 子项（flex:none）+ 静态定位，绝不浮在可点击的直播间卡片之上，
+   点击它只切换展开态，不可能穿透到 <a href="live.bilibili.com/..."> 触发跳转 */
+.w-bili-live > .live-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+  z-index: 2;
+  margin-top: 4px;
+  min-height: 0;
+}
+.w-bili-live > .live-footer:empty { display: none; }
+.w-bili-live > .live-footer .fit-more { margin-top: 0; align-self: auto; }
 </style>
 <script>
 /* ==================================================================
@@ -3428,10 +3580,12 @@ document.addEventListener('visibilitychange', function () {
  *
  * @param {HTMLElement} host 组件根节点（其高度即卡片可用区域）
  * @param {HTMLElement} list 列表容器，其子元素是被截断的条目
- * @param {{reserve?: function(): number, label?: function(number): string, align?: string, onFit?: function(): void}} [options]
+ * @param {{reserve?: function(): number, label?: function(number): string, align?: string, onFit?: function(): void, footerHost?: HTMLElement}} [options]
  *        reserve 返回列表底部需要预留的像素（例如同级的输入框、便签高度）
  *        align 传 'end' 时角标靠右下对齐（默认靠左）
  *        onFit 每次裁断/展开后触发（隐藏或恢复条目都会改变剩余宽度，需要重新测量）
+ *        footerHost（v16）角标的独立挂载点。传了就挂进这个底部栏、由它占位，
+ *        角标不再紧贴列表末尾，绝不会悬浮或压在可点击的条目之上
  * @returns {{refit: function(): void, destroy: function(): void}}
  */
 function attachListFitter(host, list, options) {
@@ -3442,6 +3596,7 @@ function attachListFitter(host, list, options) {
     : function (rest) { return '+' + rest + ' 项'; };
   const alignEnd = opts.align === 'end';
   const onFit = typeof opts.onFit === 'function' ? opts.onFit : null;
+  const footerHost = opts.footerHost || null;
 
   let moreBtn = null;
   let expanded = false;
@@ -3472,14 +3627,33 @@ function attachListFitter(host, list, options) {
     if (!moreBtn) {
       moreBtn = el('button', alignEnd ? 'fit-more is-end' : 'fit-more');
       moreBtn.type = 'button';
-      moreBtn.addEventListener('click', function () {
+      // v16：角标只负责切换展示态。按下、抬起、点击三个阶段全部阻断默认行为与冒泡，
+      // 避免它在任何布局巧合下被当成列表条目的兄弟节点、把点击穿透给上层的
+      // <a href="live.bilibili.com/..."> 主播卡片而误跳直播间。
+      function toggle(event) {
+        if (event) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        if (event && event.type !== 'click') return;
         expanded = !expanded;
         const body = host.closest ? host.closest('.card-body') : null;
-        if (body) body.classList.toggle('is-expanded', expanded);
+        if (body) {
+          body.classList.toggle('is-expanded', expanded);
+          // 收起回顶部，展开也从顶部开始读，不会停在半路
+          body.scrollTop = 0;
+        }
         paint();
+        if (onFit) onFit();
+      }
+      ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(function (name) {
+        moreBtn.addEventListener(name, toggle);
       });
     }
-    if (!moreBtn.parentNode) list.parentNode.insertBefore(moreBtn, list.nextSibling);
+    // v16：优先挂进调用方给的独立底部栏（由它占位，不覆盖条目）；
+    // 没给才退回旧的「紧跟列表末尾」位置，保持对其它组件 100% 兼容。
+    const parent = footerHost || (list.parentNode || list);
+    if (!moreBtn.parentNode || moreBtn.parentNode !== parent) parent.appendChild(moreBtn);
     return moreBtn;
   }
 
@@ -3571,11 +3745,15 @@ function attachListFitter(host, list, options) {
     btn.textContent = label(nodes.length - visible);
     btn.hidden = false;
 
-    // 角标本身可能把最后一整行挤出容器，再退一整行
+    // 角标本身可能把最后一整行挤出容器，再退一整行。
+    // v16：角标挂在独立底部栏（footerHost）时，它的高度已经由 reserve() 从可用高度里扣掉，
+    // 此时不能再拿角标自身位置去和「已扣 reserve 的边界」比较（必然越界 → 一路退到 0 条），
+    // 改为复测最后一个可见条目 —— 它才是列表真正占的那块区域。
     for (let guard = 0; guard <= nodes.length; guard += 1) {
+      if (visible <= 0) break;
       const limit = limitBottom();
-      const btnRect = btn.getBoundingClientRect();
-      if (visible <= 0 || btnRect.bottom <= limit + 0.5) break;
+      const probe = footerHost ? nodes[visible - 1] : btn;
+      if (!probe || probe.getBoundingClientRect().bottom <= limit + 0.5) break;
       if (gridLike) {
         const top = nodes[visible - 1].offsetTop;
         while (visible > 0 && nodes[visible - 1].offsetTop === top) visible -= 1;
@@ -5481,8 +5659,19 @@ registerWidget('calendar', {
 
 /* --------------------------- bilibili_live ------------------------ */
 
-/** 解析 B 站返回的 "YYYY-MM-DD HH:mm:ss"（北京时间）为时间戳。 */
+/**
+ * 解析 B 站返回的开播时间，返回毫秒时间戳；无法确认为有效时间时返回 null。
+ * 后端 v17 起已把 live_time 规范化为「秒级 Unix 时间戳」（number），
+ * 这里同时兼容旧的 "YYYY-MM-DD HH:mm:ss" 字符串，两种口径都能吃下。
+ */
 function parseBiliTime(value) {
+  if (value == null) return null;
+  // 数字（含数字字符串）：按 Unix 时间戳处理，13 位视为毫秒
+  const asNumber = typeof value === 'number' ? value : (/^\d+(\.\d+)?$/.test(String(value).trim()) ? Number(value) : NaN);
+  if (Number.isFinite(asNumber)) {
+    if (asNumber <= 0) return null;
+    return asNumber > 1e12 ? Math.floor(asNumber) : Math.floor(asNumber * 1000);
+  }
   const text = String(value || '').trim();
   if (!text) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(text);
@@ -5497,6 +5686,40 @@ function parseBiliTime(value) {
   );
 }
 
+/** 开播时间合理性上限：超过 48 小时视为上游脏数据，宁可整行不显示也不编造时长。 */
+const LIVE_TIME_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * 把接口返回的 live_time 校验成可信的开播起点。
+ * 只有「> 0 且落在过去 48 小时内」才算有效；否则返回 null，
+ * 调用方据此不渲染已播时长行（绝不显示虚假的「刚刚开播」）。
+ */
+function resolveLiveStart(value, now) {
+  const ts = parseBiliTime(value);
+  if (ts === null) return null;
+  const ref = Number.isFinite(now) ? now : Date.now();
+  if (ts <= 0) return null;
+  // 允许 2 分钟时钟偏差，避免慢几秒的服务端时间被判成「未来」
+  if (ts > ref + 2 * 60 * 1000) return null;
+  if (ref - ts > LIVE_TIME_MAX_AGE_MS) return null;
+  return ts;
+}
+
+/**
+ * 真实已播时长的可读文案：
+ *   < 1 分钟      →「刚刚开播」
+ *   < 1 小时      →「已开播 X分钟」
+ *   >= 1 小时     →「已开播 X小时Y分」
+ */
+function fmtLiveDuration(ms) {
+  const totalMin = Math.floor(Math.max(0, ms) / 60000);
+  if (totalMin < 1) return '刚刚开播';
+  if (totalMin < 60) return '已开播 ' + totalMin + ' 分钟';
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return '已开播 ' + hours + ' 小时' + (mins > 0 ? mins + ' 分' : '');
+}
+
 /** 强制把图片地址转成 https，B 站图片走 http 会被浏览器按混合内容拦掉。 */
 function httpsify(raw) {
   const value = typeof raw === 'string' ? raw.trim() : '';
@@ -5506,13 +5729,142 @@ function httpsify(raw) {
   return value;
 }
 
-/** 把已播时长格式化为 HH:mm:ss。 */
-function fmtDuration(ms) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  return pad2(hours) + ':' + pad2(minutes) + ':' + pad2(seconds);
+/* ================= v17：B 站直播连续网格求解器 ================== */
+/* 全部定义在模块作用域：卡片 create() 与设置抽屉的 editor() 共用同一份  */
+/* 常量与归一化逻辑，避免两处取值口径不一致。                          */
+
+/** 布局偏好：auto 智能连续自适应 / pill 强制单行胶囊 / list 强制详细列表 */
+const LIVE_PREFS = ['auto', 'pill', 'list'];
+/** 网格间距（px）：求解器与 CSS 共用，保证「算出来的行高」就是「真实行高」 */
+const LIVE_GRID_GAP = 8;
+/** 最小单列可读宽度：再窄主播名就只剩省略号了 */
+const LIVE_MIN_COL_W = 155;
+/** 最大列数：再往上单卡太窄，不如换行 */
+const LIVE_MAX_COLS = 4;
+/** 单卡可读下限：低于这个高度连「头像 + 主播名」都塞不下，只能截断 */
+const LIVE_MIN_CELL_H = 34;
+/** 行高黄金区间：落在这一段的卡片既饱满又不浪费 */
+const LIVE_IDEAL_MIN_H = 56;
+const LIVE_IDEAL_MAX_H = 88;
+/** 只有一行（人数极少）时的舒适上限：不让一张卡撑满整张卡片 */
+const LIVE_SINGLE_ROW_MAX_H = 92;
+/** 副标题（直播间标题）显隐阈值：低于此高度收掉，主播名自动垂直居中 */
+const LIVE_SUB_MIN_H = 54;
+/** 第三行元信息（分区 + 已播时长）显隐阈值 */
+const LIVE_META_MIN_H = 74;
+/** 底部角标未渲染时的预估占用，用于「需要截断时把角标高度预留出来」 */
+const LIVE_FOOTER_RESERVE = 26;
+
+/**
+ * 归一化布局偏好：兼容历史配置（旧版 compact → pill、旧版 detail → list），
+ * 未知值一律回落「智能连续自适应」。
+ */
+function normalizeLiveLayoutMode(value) {
+  if (value === 'compact') return 'pill';
+  if (value === 'detail') return 'list';
+  return LIVE_PREFS.indexOf(value) !== -1 ? value : 'auto';
+}
+
+/**
+ * 单个候选方案的舒适度得分。
+ * 以单卡面积（cellW * cellH）为基座，再乘一组「越接近黄金区间越加分」的系数，
+ * 从而在「铺满容器不浪费」与「别把卡片摊成又宽又扁的条」之间取得平衡。
+ */
+function liveCellScore(cellW, cellH, rows) {
+  let score = cellW * cellH;
+  if (cellH >= LIVE_IDEAL_MIN_H && cellH <= LIVE_IDEAL_MAX_H) {
+    // 黄金区间：最想要
+    score *= 1.45;
+  } else if (cellH > LIVE_IDEAL_MAX_H) {
+    // 超出黄金区间：越高越不像信息卡，逐步退回裸面积
+    const over = (cellH - LIVE_IDEAL_MAX_H) / LIVE_IDEAL_MAX_H;
+    score *= 1 + 0.45 * Math.max(0, 1 - over);
+  } else {
+    // 低于 56px：按接近 56 的程度线性打折（34px 只值 62%）
+    score *= 0.62 + 0.38 * ((cellH - LIVE_MIN_CELL_H) / (LIVE_IDEAL_MIN_H - LIVE_MIN_CELL_H));
+  }
+  // 行数越多，单卡越像扁条：面积之外再轻压一档
+  score *= 1 - Math.min(0.18, Math.max(0, rows - 3) * 0.03);
+  return score;
+}
+
+/**
+ * 连续网格面积最大化求解器（纯函数，便于离线校验）。
+ *
+ * 已知列表可用宽高 (W, H) 与开播人数 N：
+ *   1) 按最小可读列宽 155px 求出当前宽度允许的最大列数 maxCols；
+ *   2) 遍历 c = 1..maxCols，算出该方案的行数 rows、行高 cellH、单卡宽 cellW；
+ *   3) 只保留 cellH >= 34 的方案，按「单卡面积最大 + 行高落进 56~88 黄金区间」打分取最优；
+ *   4) 所有方案都不可读（人多框矮）时，按 maxRows 截断，交出可见上限与剩余人数。
+ *
+ * 返回 { cols, rows, cellW, cellH, visible, clipped }。
+ */
+function solveLiveGrid(width, height, total, pref) {
+  const gap = LIVE_GRID_GAP;
+  const w = Math.max(0, width);
+  const h = Math.max(0, height);
+  const n = Math.max(0, Math.floor(total) || 0);
+  if (!n || h <= 0 || w <= 0) return null;
+
+  // 强制详细列表：单列大卡，行高夹在「主播名 + 标题 + 元信息」的舒适范围
+  if (pref === 'list') {
+    const raw = (h - gap * (n - 1)) / n;
+    return {
+      cols: 1,
+      rows: n,
+      cellW: w,
+      cellH: Math.max(LIVE_MIN_CELL_H, Math.min(raw, LIVE_SINGLE_ROW_MAX_H)),
+      visible: n,
+      clipped: 0
+    };
+  }
+
+  const maxCols = Math.max(1, Math.min(LIVE_MAX_COLS, Math.floor((w + gap) / (LIVE_MIN_COL_W + gap))));
+
+  // 强制单行胶囊：一人一行，行高按可得高度均分，夹在胶囊的合理区间
+  if (pref === 'pill') {
+    const raw = (h - gap * (n - 1)) / n;
+    return {
+      cols: 1,
+      rows: n,
+      cellW: w,
+      cellH: Math.max(24, Math.min(raw, 40)),
+      visible: n,
+      clipped: 0
+    };
+  }
+
+  let best = null;
+  for (let c = 1; c <= maxCols; c += 1) {
+    const rows = Math.ceil(n / c);
+    const cellH = (h - gap * (rows - 1)) / rows;
+    // 高度不够读，直接淘汰这一档（不做任何「凑合塞进去」的妥协）
+    if (cellH < LIVE_MIN_CELL_H) continue;
+    const cellW = (w - gap * (c - 1)) / c;
+    if (cellW <= 0) continue;
+    const score = liveCellScore(cellW, cellH, rows);
+    if (!best || score > best.score) {
+      best = { cols: c, rows: rows, cellW: cellW, cellH: cellH, score: score };
+    }
+  }
+
+  if (best) {
+    // 只有一行的极少数人：行高别撑满整张卡片，留出呼吸感
+    if (best.rows === 1 && best.cellH > LIVE_SINGLE_ROW_MAX_H) best.cellH = LIVE_SINGLE_ROW_MAX_H;
+    return { cols: best.cols, rows: best.rows, cellW: best.cellW, cellH: best.cellH, visible: n, clipped: 0 };
+  }
+
+  // 极端情形：即使 maxCols 列也放不下（人多框矮）→ 按 maxRows 截断
+  const maxRows = Math.max(1, Math.floor((h + gap) / (36 + gap)));
+  const capacity = maxCols * maxRows;
+  return {
+    cols: maxCols,
+    rows: maxRows,
+    cellW: (w - gap * (maxCols - 1)) / maxCols,
+    cellH: Math.max(LIVE_MIN_CELL_H, (h - gap * (maxRows - 1)) / maxRows),
+    visible: Math.min(n, capacity),
+    clipped: Math.max(0, n - capacity)
+  };
 }
 
 registerWidget('bilibili_live', {
@@ -5522,14 +5874,25 @@ registerWidget('bilibili_live', {
     const root = el('div', 'w-bili-live');
     const stateNode = el('div', 'live-state');
     const listNode = el('div', 'live-list');
+    // v16：底部状态栏。「还有 N 位开播 / 收起」只挂在这里，是列表之外的独立流式子项，
+    // 不叠加、不浮层、不覆盖可点击的直播间卡片 —— 从布局根上消除点击穿透。
+    const footerNode = el('div', 'live-footer');
     root.appendChild(stateNode);
     root.appendChild(listNode);
+    root.appendChild(footerNode);
 
-    // 高度不够时自动把放不下的直播间收进「+N 项」角标，常规尺寸不出现滚动条
+    // 高度不够时自动把放不下的直播间收进角标，常规尺寸不出现滚动条
     const fitter = attachListFitter(root, listNode, {
       label: function (rest) { return '还有 ' + rest + ' 位开播'; },
       align: 'end',
-      // 裁剪会改变上下文剩余宽度（隐藏/恢复胶囊），昵称是否溢出需要重测
+      // 角标挂进底部独立栏：它占的是列表之外的真实高度，不覆盖可点击的直播间卡片
+      footerHost: footerNode,
+      // 底部状态栏占的是列表之外的真实高度，必须从列表可用高度里扣掉
+      reserve: function () {
+        // footer 有角标时 offsetHeight > 0，另有 4px 上边距（见 .live-footer）
+        return footerNode.offsetHeight ? footerNode.offsetHeight + 4 : 0;
+      },
+      // 裁剪会改变上下文剩余宽度（隐藏/恢复卡片），昵称是否溢出需要重测
       onFit: function () { window.requestAnimationFrame(measureNameScroll); }
     });
 
@@ -5542,13 +5905,147 @@ registerWidget('bilibili_live', {
     let loading = false;
     let lastResult = null;
     let mounted = true;
-    // 当前信息密度档位（xs/sm 单行胶囊，md 标题+时长，lg 加封面）
+    // 当前信息密度档位（xs/sm/lg 由主底座按卡片宽高给出，v16 只作兜底参考）
     let tier = 'md';
     // 快照键：每个卡片独立存一份，多张直播卡互不覆盖
     const bootKey = widget.id;
 
+    /* ---------------- v17：连续网格求解器（组件内状态） ---------------- */
+    /* 常量与纯函数见模块作用域的 LIVE_* / solveLiveGrid，这里只放逐卡片实例状态 */
+
+    // 上一轮真正落到 DOM 上的布局签名，只有变化时才写样式，避免无谓重排
+    let liveSignature = '';
+    // 是否已经真正把布局写到 DOM 上（首帧挂载前量不到宽高，必须补一次）
+    let liveApplied = false;
+    // 首帧补试次数（封顶，避免不可见卡片上 rAF 空转）
+    let layoutRetry = 0;
+    // 防重入：写样式会触发 ResizeObserver → 再进来会死循环
+    let layoutBusy = false;
+
+    function layoutPref() {
+      const value = current && current.config ? current.config.layoutMode : null;
+      // 兼容旧配置里的 compact / detail，统一归一化到 pill / list
+      return normalizeLiveLayoutMode(value);
+    }
+
+    /** 列表可用宽度（网格自身 padding 为 0，clientWidth 就是内容宽）。 */
+    function listInnerWidth() {
+      const style = window.getComputedStyle(listNode);
+      const padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const borderX = (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.borderRightWidth) || 0);
+      return Math.max(0, listNode.clientWidth - padX - borderX);
+    }
+
+    /** root 除列表以外的固定占用（状态行 + 底部栏）之后的可用高度。 */
+    function layoutAvailHeight(ignoreFooter) {
+      const rootH = root.clientHeight;
+      if (rootH <= 0) return 0;
+      let used = 0;
+      if (!stateNode.hidden && stateNode.offsetHeight) used += stateNode.offsetHeight;
+      if (!ignoreFooter) {
+        const footerH = footerNode.offsetHeight;
+        if (footerH) used += footerH + 4;
+      }
+      return Math.max(0, rootH - used);
+    }
+
+    /** 底部状态栏的预估占用：已渲染就按实测，未渲染按常量估。 */
+    function footerReserve() {
+      return footerNode.offsetHeight ? footerNode.offsetHeight + 4 : LIVE_FOOTER_RESERVE;
+    }
+
+    /**
+     * 求解并落地：把 bestCols / bestCellH / gap 写进 CSS 变量，
+     * 由 CSS 里的弹性模板（--cell-h 连续函数）决定内部所有元素尺寸。
+     */
+    function applyLiveGrid(items) {
+      if (!mounted || !items || !items.length) return;
+      if (layoutBusy) return;
+
+      const pref = layoutPref();
+      const width = listInnerWidth();
+      // 先按「不含底部角标」的完整可用高度求解
+      const fullH = layoutAvailHeight(true);
+      if (width <= 0 || fullH <= 0) return;
+
+      let plan = solveLiveGrid(width, fullH, items.length, pref);
+      if (!plan) return;
+      // 需要角标（极端人多框矮）时，把角标高度先预留出来再解一次，避免角标把最后一行顶掉
+      if (plan.clipped > 0 || plan.rows * plan.cellH + LIVE_GRID_GAP * (plan.rows - 1) > fullH) {
+        const reserved = Math.max(0, fullH - footerReserve());
+        const retry = solveLiveGrid(width, reserved, items.length, pref);
+        if (retry) plan = retry;
+      }
+
+      const cellH = Math.round(plan.cellH * 100) / 100;
+      const signature = [pref, plan.cols, cellH].join('|');
+      if (liveApplied && signature === liveSignature) return;
+
+      layoutBusy = true;
+      liveSignature = signature;
+      liveApplied = true;
+      listNode.setAttribute('data-live-mode', pref);
+      listNode.style.setProperty('--cols', String(plan.cols));
+      listNode.style.setProperty('--cell-h', cellH + 'px');
+      listNode.style.setProperty('--grid-gap', LIVE_GRID_GAP + 'px');
+      // 副标题 / 元信息按行高阈值平滑显隐，不靠任何页面级断点
+      listNode.classList.toggle('has-sub', cellH >= LIVE_SUB_MIN_H);
+      listNode.classList.toggle('has-meta', cellH >= LIVE_META_MIN_H);
+      layoutBusy = false;
+    }
+
+    /** 重新测量宽高 → 求解列数/行高 → 交给截断器处理极端溢出。 */
+    function refreshLayout(items, force) {
+      const list = items || Array.prototype.slice.call(listNode.children);
+      if (!list.length) {
+        listNode.removeAttribute('data-live-mode');
+        listNode.classList.remove('has-sub', 'has-meta');
+        listNode.style.removeProperty('--cols');
+        listNode.style.removeProperty('--cell-h');
+        liveApplied = false;
+        liveSignature = '';
+        fitter.refit();
+        return;
+      }
+      if (force) liveSignature = '';
+      applyLiveGrid(list);
+      fitter.refit();
+      if (!liveApplied && layoutRetry < 3) {
+        // 首帧还没挂进 card-body（量不到宽高）时补试几帧；次数封顶，
+        // 免得隐藏卡片上 rAF 空转；挂载后尺寸变化仍由 ResizeObserver 兜底。
+        layoutRetry += 1;
+        window.requestAnimationFrame(function () {
+          if (!mounted || liveApplied) return;
+          refreshLayout(null, false);
+        });
+      }
+      window.requestAnimationFrame(measureNameScroll);
+    }
+
+    // 卡片被拖拽缩放 / 内容缩放时，宽高都变了要重新求解列数与行高
+    let layoutObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      let lastH = 0;
+      let lastW = 0;
+      layoutObserver = new ResizeObserver(function () {
+        if (!mounted || layoutBusy) return;
+        const h = root.clientHeight;
+        const w = root.clientWidth;
+        if (Math.abs(h - lastH) < 1 && Math.abs(w - lastW) < 1) return;
+        lastH = h;
+        lastW = w;
+        // 求解结果真的变了才重排，避免拖拽过程中反复触发截断
+        refreshLayout(null, false);
+      });
+      layoutObserver.observe(root);
+    }
+
     function showState(text, withAction) {
       listNode.textContent = '';
+      listNode.removeAttribute('data-live-mode');
+      listNode.classList.remove('has-sub', 'has-meta');
+      liveApplied = false;
+      liveSignature = '';
       stateNode.hidden = false;
       stateNode.textContent = '';
       stateNode.appendChild(document.createTextNode(text));
@@ -5559,6 +6056,8 @@ registerWidget('bilibili_live', {
         stateNode.appendChild(btn);
       }
       rows = [];
+      // 清空列表后角标必须一起消失，否则空态下面还挂着一条「收起」
+      fitter.refit();
     }
 
     function renderList(items) {
@@ -5619,14 +6118,21 @@ registerWidget('bilibili_live', {
         titleRow.appendChild(nameNode);
         const roomTitle = el('div', 'live-room-title', item.title || '（无标题）');
 
-        const meta = el('div', 'live-meta');
-        if (item.area_v2_name) meta.appendChild(el('span', 'live-area', item.area_v2_name));
-        const dur = el('span', 'live-dur', '已播 --:--:--');
-        meta.appendChild(dur);
+        // v17：只有拿到「可信的真实开播时间」才渲染第三行元信息（分区 + 已播时长）。
+        // live_time 缺失 / 为 0 / 超出 48 小时冷静期时整行不渲染 —— 绝不编造「刚刚开播」，
+        // 直播间标题顺势垂直居中（.live-main 已 flex 居中）。
+        const startTs = resolveLiveStart(item.live_time, Date.now());
+        let dur = null;
 
         main.appendChild(titleRow);
         main.appendChild(roomTitle);
-        main.appendChild(meta);
+        if (startTs !== null) {
+          const meta = el('div', 'live-meta');
+          if (item.area_v2_name) meta.appendChild(el('span', 'live-area', item.area_v2_name));
+          dur = el('span', 'live-dur', '');
+          meta.appendChild(dur);
+          main.appendChild(meta);
+        }
         link.appendChild(avatar);
 
         // lg 宽屏档才有直播间封面缩略图：CSS 默认 display:none，
@@ -5646,12 +6152,12 @@ registerWidget('bilibili_live', {
         link.appendChild(main);
         listNode.appendChild(link);
 
-        rows.push({ node: dur, startTs: parseBiliTime(item.live_time) });
+        // 只有可信的开播时间才登记到计时表；dur 为 null 时该行根本没渲染
+        if (startTs !== null && dur) rows.push({ node: dur, startTs: startTs });
       });
       tickDurations(Date.now());
-      fitter.refit();
-      // 等截断/换行布局落定后再测量昵称溢出量，避免用旧宽度算出的位移
-      window.requestAnimationFrame(measureNameScroll);
+      // v17：连续网格求解器决定列数 / 行高 / 卡片尺寸，再交给截断器处理极端溢出
+      refreshLayout(items, true);
     }
 
     /**
@@ -5680,11 +6186,9 @@ registerWidget('bilibili_live', {
 
     function tickDurations(now) {
       rows.forEach(function (row) {
-        if (row.startTs === null) {
-          row.node.textContent = '刚刚开播';
-          return;
-        }
-        row.node.textContent = '已播 ' + fmtDuration(now - row.startTs);
+        // v17：startTs 已在渲染阶段过滤掉无效值，这里只做真实时长格式化。
+        // 不再有「刚刚开播」的兜底——未拿到可信时间时该行根本不存在。
+        row.node.textContent = fmtLiveDuration(now - row.startTs);
       });
     }
 
@@ -5770,22 +6274,25 @@ registerWidget('bilibili_live', {
       tick: function (now) {
         if (rows.length) tickDurations(now);
       },
-      // 档位切换会改变条目高度（是否显示封面/标题），重算一次截断
+      // 档位/尺寸变化会改变条目高度与可用内高，重算「详细大卡 vs 紧凑胶囊」与截断位置
       resize: function (nextTier, box) {
         if (!nextTier) return;
         tier = nextTier;
-        if (box && Number.isFinite(box.height)) fitter.refit();
-        window.requestAnimationFrame(measureNameScroll);
+        if (box && Number.isFinite(box.height)) refreshLayout(null, false);
+        else window.requestAnimationFrame(measureNameScroll);
       },
       update: function (next, reason) {
         current = next;
         // 间隔可能被改过，让调度器重算一次
         silentRefresh.refit(current);
+        // 布局偏好改了要立刻换视图（auto/compact/detail），不用等下一次拉取
+        refreshLayout(null, true);
         // 仅当 Cookie 变化或卡片参数变化时才重新拉取，避免无谓请求
         if (reason === 'global') load(false);
       },
       destroy: function () {
         mounted = false;
+        if (layoutObserver) layoutObserver.disconnect();
         silentRefresh.unregister(widget.id);
         root.textContent = '';
       }
@@ -5803,6 +6310,28 @@ registerWidget('bilibili_live', {
     }
     paintInfo();
     wrap.appendChild(info);
+
+    // v17：布局偏好。默认「智能连续自适应」由求解器按容器宽高 + 开播人数
+    // 连续求解列数与行高；另两项只是手动覆盖，不再有任何离散断点触发。
+    const layoutSelect = el('select', 'input');
+    [['auto', '智能连续自适应（推荐）'], ['pill', '强制单行胶囊'], ['list', '强制详细列表']]
+      .forEach(function (pair) {
+        const option = el('option', null, pair[1]);
+        option.value = pair[0];
+        layoutSelect.appendChild(option);
+      });
+    // 兼容历史配置：旧版 compact → pill、旧版 detail → list（见模块级函数）
+    layoutSelect.value = normalizeLiveLayoutMode(cfg.layoutMode);
+    layoutSelect.addEventListener('change', function () {
+      cfg.layoutMode = layoutSelect.value;
+      // change 走 notifyChange → 卡片 update() → 立刻按新偏好重排
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField(
+      '布局偏好',
+      layoutSelect,
+      '智能连续自适应：按容器实际宽高与开播人数连续求解最优列数与行高，优先完整容纳全部主播，再让单卡面积最大化并落在 56~88px 的舒适区间；只有人多框矮到连 34px 都排不下时才显示「还有 N 位开播」。'
+    ));
 
     // Cookie 与刷新间隔直接内嵌在卡片设置里，不用再去全局设置里找
     wrap.appendChild(el('div', 'settings-group', 'B 站数据源'));
