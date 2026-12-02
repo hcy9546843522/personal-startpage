@@ -856,7 +856,10 @@ body.is-editing .card[data-type="quick_links"] {
   transition: color .16s ease, border-color .16s ease;
 }
 .mini-btn:hover { color: var(--text); border-color: var(--border-strong); }
-/* v15：后台静默同步完成后的轻微提示——按钮呼吸一次，不弹全局 toast。
+/* v18：按钮置灰只出现在「用户手动点刷新」期间。后台静默轮询完全不碰按钮，
+   余光里看不到任何变灰/呼吸，画面保持静止。 */
+.mini-btn[disabled] { opacity: .55; cursor: progress; }
+/* 手动刷新成功后的轻微提示——按钮呼吸一次，不弹全局 toast。
    只动 opacity / transform，不参与布局，因此卡片高度与截断结果完全不受影响。 */
 .mini-btn.is-syncing {
   animation: silent-refresh-pulse .8s ease-in-out;
@@ -3944,7 +3947,7 @@ const silentRefresh = (function () {
   }
 
   /**
-   * 触发一次静默刷新。
+   * 触发一次静默刷新（v18：全程零视觉反馈）。
    * run() 的返回值约定：true 成功 / false 失败 / 'skip' 无需刷新（如未配置地址）。
    */
   async function fire(job) {
@@ -3968,7 +3971,7 @@ const silentRefresh = (function () {
       job.lastAt = Date.now();
       job.failCount = 0;
       job.backoff = 1;
-      pulse(job);
+      // v18：这里刻意不再 pulse —— 后台成功的视觉提示已取消，按钮保持静止
     } else {
       job.failCount += 1;
       // 第一次失败就退到 2 倍周期，之后指数增长，封顶 4 倍
@@ -4100,6 +4103,7 @@ const silentRefresh = (function () {
     refit: refit,
     markSuccess: markSuccess,
     catchUpAll: catchUpAll,
+    /** v18：手动刷新时给一次按钮呼吸提示（后台轮询不再自动触发，画面保持静止）。 */
     pulse: function (widgetId) {
       const job = jobs.get(widgetId);
       if (job) pulse(job);
@@ -5660,6 +5664,24 @@ registerWidget('calendar', {
 /* --------------------------- bilibili_live ------------------------ */
 
 /**
+ * v18：直播列表的渲染指纹。
+ * 只取真正参与 DOM 渲染的业务字段——uid / uname / title / face 是主播与直播间的身份，
+ * live_time 决定「已播时长」那一行是否存在，link / area 也直接落到节点属性与文本上。
+ * **刻意排除**任何随时间递增的量（如已播分钟数），这样后台轮询拿到同一批直播间时
+ * 指纹不变，整张卡片一帧都不重绘，只有 tick 里那几个时长文本节点自然跳动。
+ */
+function biliLiveSignature(items) {
+  const list = Array.isArray(items) ? items : [];
+  return list.map(function (item) {
+    const row = item || {};
+    // 用不可见分隔符拼接，避免字段内容本身含分隔符导致碰撞
+    return [row.uid, row.uname, row.title, row.face, row.live_time, row.link, row.area_v2_name]
+      .map(function (value) { return value == null ? '' : String(value); })
+      .join('\u0001');
+  }).join('\u0002');
+}
+
+/**
  * 解析 B 站返回的开播时间，返回毫秒时间戳；无法确认为有效时间时返回 null。
  * 后端 v17 起已把 live_time 规范化为「秒级 Unix 时间戳」（number），
  * 这里同时兼容旧的 "YYYY-MM-DD HH:mm:ss" 字符串，两种口径都能吃下。
@@ -5905,6 +5927,8 @@ registerWidget('bilibili_live', {
     let loading = false;
     let lastResult = null;
     let mounted = true;
+    // v18：上一轮真正落到 DOM 上的直播列表指纹（null = 从未渲染成功过）
+    let renderedSig = null;
     // 当前信息密度档位（xs/sm/lg 由主底座按卡片宽高给出，v16 只作兜底参考）
     let tier = 'md';
     // 快照键：每个卡片独立存一份，多张直播卡互不覆盖
@@ -6041,6 +6065,11 @@ registerWidget('bilibili_live', {
     }
 
     function showState(text, withAction) {
+      // v18：同一个空态 / 错误文案重复出现时直接跳过，避免后台轮询把状态行清空再重建
+      if (!withAction && !listNode.firstChild && !stateNode.hidden && stateNode.textContent === text) {
+        rows = [];
+        return;
+      }
       listNode.textContent = '';
       listNode.removeAttribute('data-live-mode');
       listNode.classList.remove('has-sub', 'has-meta');
@@ -6056,11 +6085,16 @@ registerWidget('bilibili_live', {
         stateNode.appendChild(btn);
       }
       rows = [];
+      // v18：空态/错误态没有列表，指纹必须一起清空，
+      // 否则下次恢复到同一批直播间时会误判「没变化」而跳过渲染
+      renderedSig = null;
       // 清空列表后角标必须一起消失，否则空态下面还挂着一条「收起」
       fitter.refit();
     }
 
     function renderList(items) {
+      // v18：先把本轮的指纹记下来，后台轮询若算出同一个指纹就完全跳过重建
+      renderedSig = biliLiveSignature(items);
       listNode.textContent = '';
       if (!items.length) {
         showState('关注的主播当前都没有开播 🌙', false);
@@ -6188,16 +6222,21 @@ registerWidget('bilibili_live', {
       rows.forEach(function (row) {
         // v17：startTs 已在渲染阶段过滤掉无效值，这里只做真实时长格式化。
         // 不再有「刚刚开播」的兜底——未拿到可信时间时该行根本不存在。
-        row.node.textContent = fmtLiveDuration(now - row.startTs);
+        // v18：同文案不重写 DOM，分钟数没跳变时这几个文本节点一次都不碰
+        const text = fmtLiveDuration(now - row.startTs);
+        if (row.node.textContent !== text) row.node.textContent = text;
       });
     }
 
     // v15：自动刷新统一交给静默刷新调度器（默认 60 秒，参数设置里可改或关闭）
-    async function load(force) {
+    // v18：silent=true 表示本轮由调度器后台触发 —— 不置灰按钮、不写「正在读取…」、
+    // 指纹未变则整卡一帧都不重绘；只有用户手动点「刷新」才有加载/完成反馈。
+    async function load(force, silent) {
       if (loading || !mounted) return 'skip';
+      const background = silent === true && force !== true;
       loading = true;
-      refreshBtn.disabled = true;
-      if (!rows.length) showState('正在读取关注直播…', false);
+      if (!background) refreshBtn.disabled = true;
+      if (!rows.length && !background) showState('正在读取关注直播…', false);
 
       let ok = false;
       let skip = false;
@@ -6219,24 +6258,32 @@ registerWidget('bilibili_live', {
           ok = false;
         } else if (payload.status === 'ok') {
           const list = Array.isArray(payload.list) ? payload.list : [];
-          renderList(list);
+          const nextSig = biliLiveSignature(list);
+          // v18：差分 —— 同一批直播间（uid/uname/title/face/live_time 都没变）时
+          // 一个 DOM 节点都不碰：不重建卡片、不重新请求头像、不重算网格高度。
+          // 已播时长由 tick() 单独更新文本节点，不参与指纹。
+          if (nextSig !== renderedSig) {
+            renderList(list);
+            // 成功结果进快照，供下次首屏 0 延迟铺开
+            const snapshot = {};
+            snapshot[bootKey] = { list: list, at: Date.now() };
+            patchBootCache({ bilibili: snapshot });
+          }
           ok = true;
-          // 成功结果进快照，供下次首屏 0 延迟铺开
-          const snapshot = {};
-          snapshot[bootKey] = { list: list, at: Date.now() };
-          patchBootCache({ bilibili: snapshot });
         } else {
           showState('未知响应状态：' + String(payload.status), false);
           ok = false;
         }
       } catch (err) {
-        // 已有内容（可能是首屏快照）时不覆盖成错误提示，避免闪一下；只在空白时提示
-        if (!rows.length) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
-        else console.warn('[直播] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        // 已有内容（可能是首屏快照）时不覆盖成错误提示，避免闪一下；只在空白时提示。
+        // v18：后台轮询失败时连状态文案都不动，画面保持原样。
+        if (!rows.length && !background) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        else if (!background) console.warn('[直播] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
         ok = false;
       } finally {
         loading = false;
-        refreshBtn.disabled = false;
+        // v18：只有本轮是用户手动触发才恢复按钮，后台轮询从未碰过它
+        if (!background) refreshBtn.disabled = false;
       }
 
       if (skip) return 'skip';
@@ -6265,7 +6312,8 @@ registerWidget('bilibili_live', {
     silentRefresh.register(widget.id, {
       widget: current,
       button: refreshBtn,
-      run: function () { return load(false); }
+      // v18：后台轮询走 silent 分支，画面完全静止
+      run: function () { return load(false, true); }
     });
 
     return {
@@ -6433,6 +6481,8 @@ registerWidget('custom_embed', {
       holder.appendChild(stateNode);
       stateNode.hidden = false;
       stateNode.textContent = '';
+      // v18：内容被清空，指纹作废（否则下次同数据会被误判「没变化」而不渲染）
+      renderedSig = null;
     }
 
     // v5：默认开启防拒绝穿墙代理，旧配置没这个字段也按开启处理
@@ -6473,25 +6523,46 @@ registerWidget('custom_embed', {
       if (!mounted || mode() !== 'json') return;
       const sec = Math.max(15, Number(current.config.refreshSec) || 60);
       autoTimer = window.setTimeout(function () {
-        if (mounted) loadJson();
+        // v18：定时轮询走 silent 分支，画面完全静止
+        if (mounted) loadJson(true);
       }, sec * 1000);
     }
 
-    async function loadJson() {
+    /**
+     * v18：JSON 列表的渲染指纹。
+     * 直接取「已解析成列表之后」要显示的三段文本（标题 / 副值 / 链接），
+     * 这样接口里任何不影响展示的字段变化都不会引发无谓重绘。
+     */
+    function listSignature(items, cfg) {
+      const limit = Math.min(50, Array.isArray(items) ? items.length : 0);
+      const out = [];
+      for (let i = 0; i < limit; i += 1) {
+        const item = items[i];
+        const titleRaw = cfg.titleField ? pickByPath(item, cfg.titleField) : item;
+        const valueRaw = cfg.subtitleField ? pickByPath(item, cfg.subtitleField) : '';
+        const linkRaw = cfg.linkField ? pickByPath(item, cfg.linkField) : '';
+        out.push([displayValue(titleRaw), displayValue(valueRaw), displayValue(linkRaw)].join('\u0001'));
+      }
+      return out.join('\u0002');
+    }
+
+    async function loadJson(silent) {
       if (loading || !mounted) return;
+      const background = silent === true;
       const cfg = current.config || {};
       const apiUrl = String(cfg.apiUrl || '').trim();
       window.clearTimeout(autoTimer);
-      clearAll();
+      // v18：后台轮询不再清空已有内容，只有在没有可展示数据时才退回状态行
+      if (!background) clearAll();
 
       if (!apiUrl) {
-        stateNode.textContent = '还没有填写接口地址，点「编辑」补上。';
+        if (!background) stateNode.textContent = '还没有填写接口地址，点「编辑」补上。';
         return;
       }
 
-      stateNode.textContent = '正在读取接口…';
+      if (!background) stateNode.textContent = '正在读取接口…';
       loading = true;
-      refreshBtn.disabled = true;
+      if (!background) refreshBtn.disabled = true;
 
       try {
         const response = await fetch('/api/proxy', {
@@ -6507,20 +6578,26 @@ registerWidget('custom_embed', {
         const extracted = pickByPath(result.data, cfg.arrayPath || '');
         const items = Array.isArray(extracted) ? extracted : [];
         if (!items.length) {
-          stateNode.textContent = '接口没有返回数据项（检查数组路径「' + (cfg.arrayPath || '根数组') + '」）。';
+          if (!background) {
+            stateNode.textContent = '接口没有返回数据项（检查数组路径「' + (cfg.arrayPath || '根数组') + '」）。';
+          }
           return;
         }
-        renderApiList(items, cfg);
+        // v18：差分 —— 展示内容一个字都没变时整列表跳过重建
+        if (listSignature(items, cfg) !== renderedSig) renderApiList(items, cfg);
       } catch (err) {
-        stateNode.textContent = '读取失败：' + (err && err.message ? err.message : '网络异常');
+        if (!background) stateNode.textContent = '读取失败：' + (err && err.message ? err.message : '网络异常');
+        else console.warn('[接口列表] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
       } finally {
         loading = false;
-        refreshBtn.disabled = false;
+        if (!background) refreshBtn.disabled = false;
         scheduleAuto();
       }
     }
 
     function renderApiList(items, cfg) {
+      // v18：记录本轮落地的指纹，后台轮询算出同一指纹时整列表跳过重建
+      renderedSig = listSignature(items, cfg);
       holder.textContent = '';
       const list = el('div', 'api-list');
       const limit = Math.min(50, items.length);
@@ -6545,6 +6622,8 @@ registerWidget('custom_embed', {
     }
 
     let lastKey = null;
+    // v18：上一轮落到 DOM 上的列表指纹（null = 当前没有列表）
+    let renderedSig = null;
 
     function configKey() {
       const cfg = current.config || {};
@@ -6557,9 +6636,12 @@ registerWidget('custom_embed', {
     function render() {
       if (mode() === 'iframe') {
         renderIframe();
+        // v18：iframe 不需要差分，切模式时指纹作废
+        renderedSig = null;
         refreshBtn.hidden = true;
       } else {
         refreshBtn.hidden = false;
+        // render() 由配置变化/首次挂载触发，属于「有意义的刷新」，显示加载态
         loadJson();
       }
       lastKey = configKey();
@@ -6788,8 +6870,27 @@ registerWidget('rss_feed', {
     // 上次实际生效的配置指纹：update() 收到的是被就地改写的同一个 config 对象，
     // 只能和「已生效的快照」比较，否则永远判定为无变化
     let applied = configKey(widget.config || {});
+    // v18：上一轮真正落到 DOM 上的条目指纹（null = 没有列表在显示）
+    let renderedSig = null;
     // 快照键：每张订阅卡独立存一份
     const bootKey = widget.id;
+
+    /**
+     * v18：订阅列表指纹。
+     * 只取条目身份字段（链接 / 标题 / 来源 / 原始发布时间），不含 fmtFeedTime 生成的
+     * 「X 分钟前」相对文案。指纹相同就说明用户看到的内容一个字都不会变，
+     * 后台轮询直接跳过重建（不重算截断、不重挂截断器）。列表条数也纳入指纹，
+     * 保证「显示条数」设置变化后一定会重绘。
+     */
+    function rssItemsSig(items, limit) {
+      const list = Array.isArray(items) ? items : [];
+      return String(limit) + '\u0003' + list.map(function (item) {
+        const row = item || {};
+        return [row.link, row.title, row.source, row.date]
+          .map(function (value) { return value == null ? '' : String(value); })
+          .join('\u0001');
+      }).join('\u0002');
+    }
 
     function configKey(cfg) {
       return JSON.stringify({
@@ -6808,10 +6909,13 @@ registerWidget('rss_feed', {
 
     function showState(text) {
       dropFitter();
+      // v18：同一条状态文案重复出现时不重建节点（后台轮询无变化时画面保持静止）
+      if (listNode.hidden && !stateNode.hidden && stateNode.textContent === text) return;
       listNode.textContent = '';
       listNode.hidden = true;
       stateNode.hidden = false;
       stateNode.textContent = text;
+      renderedSig = null;
     }
 
     function displayLimit() {
@@ -6819,6 +6923,8 @@ registerWidget('rss_feed', {
     }
 
     function renderItems(items) {
+      // v18：记录本轮落地的指纹，后台轮询算出同一指纹时整列表跳过重建
+      renderedSig = rssItemsSig(items, displayLimit());
       dropFitter();
       listNode.textContent = '';
       if (!items.length) {
@@ -6852,23 +6958,25 @@ registerWidget('rss_feed', {
     }
 
     // v15：自动刷新交给静默刷新调度器（默认 900 秒，参数设置里可改或关闭）
-    async function load(force) {
+    // v18：silent=true 时后台轮询不碰按钮、不写加载文案；条目指纹一致则整列表跳过重建
+    async function load(force, silent) {
       if (loading || !mounted) return 'skip';
+      const background = silent === true && force !== true;
       const cfg = current.config || {};
       const url = String(cfg.url || '').trim();
 
       if (!url) {
-        showState('还没有填写订阅地址，点卡片右上角「参数设置」补上。');
+        if (!background) showState('还没有填写订阅地址，点卡片右上角「参数设置」补上。');
         return 'skip';
       }
       if (!/^https?:\/\//i.test(url)) {
-        showState('订阅地址必须以 http:// 或 https:// 开头。');
+        if (!background) showState('订阅地址必须以 http:// 或 https:// 开头。');
         return 'skip';
       }
 
       loading = true;
-      refreshBtn.disabled = true;
-      if (listNode.hidden) showState('正在读取订阅…');
+      if (!background) refreshBtn.disabled = true;
+      if (listNode.hidden && !background) showState('正在读取订阅…');
 
       let ok = false;
       try {
@@ -6878,20 +6986,25 @@ registerWidget('rss_feed', {
         if (!response.ok || !payload || payload.ok === false) {
           throw new Error((payload && payload.error) || ('HTTP ' + response.status));
         }
-        renderItems(Array.isArray(payload.items) ? payload.items : []);
-        // 成功结果连同订阅地址一起进快照，换源后不会误用旧文章
-        const snapshot = {};
-        snapshot[bootKey] = { items: Array.isArray(payload.items) ? payload.items : [], url: url, at: Date.now() };
-        patchBootCache({ rss: snapshot });
+        const items = Array.isArray(payload.items) ? payload.items : [];
+        // v18：差分 —— 条目身份与显示条数都没变时一个节点都不碰，
+        // 截断器不重建、卡片高度不重算，只有「X 分钟前」这类相对文案随时间自然走。
+        if (rssItemsSig(items, displayLimit()) !== renderedSig) {
+          renderItems(items);
+          // 成功结果连同订阅地址一起进快照，换源后不会误用旧文章
+          const snapshot = {};
+          snapshot[bootKey] = { items: items, url: url, at: Date.now() };
+          patchBootCache({ rss: snapshot });
+        }
         ok = true;
       } catch (err) {
         // 有列表在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
-        if (listNode.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'));
-        else console.warn('[订阅] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        if (listNode.hidden && !background) showState('读取失败：' + (err && err.message ? err.message : '网络异常'));
+        else if (!background) console.warn('[订阅] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
         ok = false;
       } finally {
         loading = false;
-        refreshBtn.disabled = false;
+        if (!background) refreshBtn.disabled = false;
       }
       return ok;
     }
@@ -6919,7 +7032,8 @@ registerWidget('rss_feed', {
     silentRefresh.register(widget.id, {
       widget: current,
       button: refreshBtn,
-      run: function () { return load(false); }
+      // v18：后台轮询走 silent 分支，画面完全静止
+      run: function () { return load(false, true); }
     });
 
     return {
@@ -7369,6 +7483,8 @@ registerWidget('universal_http', {
     // 上次实际生效的请求配置指纹：update() 收到的是被就地改写的同一 config 对象，
     // 只能和「已生效的快照」比较，否则改了配置卡片不会重绘
     let applied = requestKey(widget.config || {});
+    // v18：上一轮落到 DOM 上的数据指纹（null = 当前没有可展示数据）
+    let renderedSig = null;
 
     function requestKey(cfg) {
       return JSON.stringify([
@@ -7416,10 +7532,14 @@ registerWidget('universal_http', {
 
     function showState(text, kind) {
       dropFitter();
+      // v18：同一条状态文案已经在显示时不重建节点（后台轮询无变化时画面保持静止）
+      const only = holder.children.length === 1 ? holder.firstElementChild : null;
+      if (only && only.classList && only.classList.contains('uh-state') && only.textContent === text) return;
       holder.textContent = '';
       const node = el('div', 'uh-state', text);
       if (kind) node.style.color = kind === 'error' ? 'var(--danger)' : '';
       holder.appendChild(node);
+      renderedSig = null;
     }
 
     /** 组装请求体：动作按钮与数据模式共用；Headers / Body 都允许填 JSON 文本。 */
@@ -7479,35 +7599,70 @@ registerWidget('universal_http', {
 
     /* ---------------- 数据读取模式 ---------------- */
 
-    async function send() {
+    /**
+     * v18：数据模式的渲染指纹。
+     * 取「解析成条目之后」真正会显示到界面上的文本（含展示模式与生效条数），
+     * 响应里任何不影响展示的字段变化都不会引发无谓重绘。
+     */
+    function dataSignature(result) {
+      const cfg = current.config || {};
+      const items = resolveHttpItems(result ? result.data : null, cfg.arrayPath);
+      const metrics = cfg.display === 'metrics';
+      const limit = Math.min(metrics ? 12 : 50, items.length);
+      const out = [];
+      for (let i = 0; i < limit; i += 1) {
+        const item = items[i];
+        if (metrics) {
+          const labelPath = String(cfg.labelField || '').trim();
+          const valuePath = String(cfg.valueField || '').trim();
+          const label = labelPath ? displayValue(pickByPath(item, labelPath)) : '';
+          const value = valuePath ? displayValue(pickByPath(item, valuePath)) : displayValue(item);
+          out.push([label, value].join('\u0001'));
+        } else {
+          const titleRaw = cfg.titleField ? pickByPath(item, cfg.titleField) : item;
+          const valueRaw = cfg.valueField ? pickByPath(item, cfg.valueField) : '';
+          const linkRaw = cfg.linkField ? pickByPath(item, cfg.linkField) : '';
+          out.push([displayValue(titleRaw), displayValue(valueRaw), displayValue(linkRaw)].join('\u0001'));
+        }
+      }
+      return [metrics ? 'metrics' : 'list', items.length, out.join('\u0002')].join('\u0003');
+    }
+
+    async function send(silent) {
       if (loading || !mounted || mode() !== 'data') return 'skip';
+      // v18：silent=true = 调度器后台轮询，不置灰按钮、不写加载/错误文案
+      const background = silent === true;
       loading = true;
-      refreshBtn.disabled = true;
+      if (!background) refreshBtn.disabled = true;
 
       let payload;
       try {
         payload = buildRequest(current.config);
       } catch (err) {
-        showState(err.message, 'error');
+        if (!background) showState(err.message, 'error');
         loading = false;
-        refreshBtn.disabled = false;
+        if (!background) refreshBtn.disabled = false;
         // 配置不完整属于「无需刷新」，不计入失败退避
         return 'skip';
       }
 
-      if (!holder.querySelector('.uh-metrics')) showState('正在请求…');
+      if (!background && !holder.querySelector('.uh-metrics')) showState('正在请求…');
 
       let ok = false;
       try {
-        renderDataResult(await postProxy(payload));
+        const result = await postProxy(payload);
+        // v18：差分 —— 展示内容一个字都没变时整块跳过重建（不重算指标/列表高度）
+        const sig = dataSignature(result);
+        if (sig !== renderedSig) renderDataResult(result, sig);
         ok = true;
       } catch (err) {
         const message = err && err.message ? err.message : '网络异常';
-        showState('请求失败：' + message, 'error');
+        if (!background) showState('请求失败：' + message, 'error');
+        else console.warn('[万能请求] 后台刷新失败，保留当前内容：', message);
         ok = false;
       } finally {
         loading = false;
-        refreshBtn.disabled = false;
+        if (!background) refreshBtn.disabled = false;
       }
       return ok;
     }
@@ -7605,7 +7760,9 @@ registerWidget('universal_http', {
       holder.appendChild(actionStatus);
     }
 
-    function renderDataResult(result) {
+    function renderDataResult(result, sig) {
+      // v18：记录本轮落地的指纹（调用方已算过就复用，省掉一次重复计算）
+      renderedSig = sig || dataSignature(result);
       dropFitter();
       const cfg = current.config || {};
       const items = resolveHttpItems(result.data, cfg.arrayPath);
@@ -7665,6 +7822,8 @@ registerWidget('universal_http', {
     function render() {
       dropFitter();
       holder.textContent = '';
+      // v18：内容被清空，指纹作废（否则同数据会被误判「没变化」而不渲染）
+      renderedSig = null;
 
       if (mode() === 'action') {
         // v8：动作模式渲染多按钮网格 + 底部统一状态栏
@@ -7693,7 +7852,8 @@ registerWidget('universal_http', {
     silentRefresh.register(widget.id, {
       widget: current,
       button: refreshBtn,
-      run: function () { return send(); }
+      // v18：后台轮询走 silent 分支，画面完全静止
+      run: function () { return send(true); }
     });
 
     return {
@@ -9369,9 +9529,31 @@ registerWidget('weather', {
 
     // 最近一次成功渲染的数据，尺寸变化时据此重排（无需重新请求）
     let lastPayload = null;
+    // v18：上一轮真正落到 DOM 上的天气指纹（null = 未渲染任何数据）
+    let renderedSig = null;
     // 详情区与预报区的引用，供分级显隐反复切换
     let statsEl = null;
     let daysGridEl = null;
+
+    /**
+     * v18：天气渲染指纹。
+     * 只取参与界面渲染的业务字段，排除 fetchedAt（每次请求必然变化）。
+     * 指纹一致时后台轮询直接跳过重建，温度文本节点原样保留，画面 100% 静止。
+     */
+    function weatherSig(payload) {
+      if (!payload || typeof payload !== 'object') return null;
+      return JSON.stringify([
+        payload.city, payload.region, payload.temperature, payload.apparent,
+        payload.text, payload.icon, payload.code, payload.humidity,
+        payload.wind, payload.windDir, payload.visibility,
+        payload.todayMax, payload.todayMin, payload.todayPop,
+        Array.isArray(payload.daily)
+          ? payload.daily.map(function (day) {
+              return day ? [day.date, day.icon, day.max, day.min] : null;
+            })
+          : []
+      ]);
+    }
 
     /** 卡片内容区（.card-body）的真实内高（去掉上下内边距）。 */
     function bodyInnerHeight() {
@@ -9442,7 +9624,23 @@ registerWidget('weather', {
       }
     }
 
+    /**
+     * v18：只移除上一轮渲染出来的扩展区块（地区行 / 指标 / 预报 / 角标），
+     * 保留主区与状态，供「数据变了才重建」时复用。不碰 lastPayload / 指纹。
+     */
+    function removeExtraNodes() {
+      dropDaysFitter();
+      statsEl = null;
+      daysGridEl = null;
+      Array.prototype.slice.call(root.querySelectorAll('.wx-sub, .wx-stats, .wx-days, .fit-more')).forEach(function (node) {
+        node.remove();
+      });
+    }
+
     function render(payload) {
+      // v18：记录本轮落地的指纹。后台轮询算出同一指纹时整块跳过，温度节点原样保留。
+      renderedSig = weatherSig(payload);
+      removeExtraNodes();
       lastPayload = payload;
       main.textContent = '';
       main.hidden = false;
@@ -9527,31 +9725,26 @@ registerWidget('weather', {
     }
 
     function clearExtras() {
-      dropDaysFitter();
-      statsEl = null;
-      daysGridEl = null;
+      removeExtraNodes();
       lastPayload = null;
-      Array.prototype.slice.call(root.querySelectorAll('.wx-sub, .wx-stats, .wx-days, .fit-more')).forEach(function (node) {
-        node.remove();
-      });
+      // v18：数据被整体清空（换城市 / 组件重建）时指纹一并失效
+      renderedSig = null;
     }
 
     // v15：自动刷新交给静默刷新调度器（默认 1200 秒，参数设置里可改或关闭）
-    async function load(force) {
+    // v18：silent=true 时后台轮询不碰按钮、不写加载文案，指纹一致则整块跳过重建；
+    // 请求前也不再清空旧内容 —— 只有数据真的变了才在 render() 里原地替换。
+    async function load(force, silent) {
       if (loading || !mounted) return 'skip';
+      const background = silent === true && force !== true;
       if (!city) {
         showState('还没有设置城市，点右上角设置填写后即可显示天气。', true);
         // 没设城市属于「无需刷新」，不计入失败退避
         return 'skip';
       }
       loading = true;
-      refreshBtn.disabled = true;
-      clearExtras();
-      if (!main.hidden) {
-        // 保留旧数据，仅提示刷新中
-      } else {
-        showState('正在读取天气…', false);
-      }
+      if (!background) refreshBtn.disabled = true;
+      if (main.hidden && !background) showState('正在读取天气…', false);
 
       let ok = false;
       try {
@@ -9560,24 +9753,28 @@ registerWidget('weather', {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload && payload.error ? payload.error : 'HTTP ' + response.status);
         if (!payload.ok) {
-          showState(payload.error || '天气获取失败', true);
+          if (!background) showState(payload.error || '天气获取失败', true);
           ok = false;
         } else {
-          render(payload);
-          // 成功结果连同城市一起进快照，下次首屏直接出天气
-          const snapshot = {};
-          snapshot[bootKey] = { city: city, data: payload, at: Date.now() };
-          patchBootCache({ weather: snapshot });
+          // v18：差分 —— 温度/体感/湿度/风力/高低温/预报全都没变时，
+          // 一个节点都不重建，卡片高度与截断结果保持原样，余光看不到任何跳动。
+          if (weatherSig(payload) !== renderedSig) {
+            render(payload);
+            // 成功结果连同城市一起进快照，下次首屏直接出天气
+            const snapshot = {};
+            snapshot[bootKey] = { city: city, data: payload, at: Date.now() };
+            patchBootCache({ weather: snapshot });
+          }
           ok = true;
         }
       } catch (err) {
         // 已有天气在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
-        if (main.hidden) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
-        else console.warn('[天气] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        if (main.hidden && !background) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
+        else if (!background) console.warn('[天气] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
         ok = false;
       } finally {
         loading = false;
-        refreshBtn.disabled = false;
+        if (!background) refreshBtn.disabled = false;
       }
       return ok;
     }
@@ -9604,7 +9801,8 @@ registerWidget('weather', {
     silentRefresh.register(widget.id, {
       widget: widget,
       button: refreshBtn,
-      run: function () { return load(false); }
+      // v18：后台轮询走 silent 分支，绝不显示加载态
+      run: function () { return load(false, true); }
     });
 
     return {
