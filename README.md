@@ -1,11 +1,16 @@
 # personal-startpage
 
-自托管个人起始页与信息聚合看板。V1 打通底座与交互骨架（可视化增删改卡片、布局排序、配置持久化）；V2 在此之上接入动态数据源与两种新卡片：B 站关注列表实时在播、任意网址 iframe 与内网 JSON API 卡片。浏览器书签扩展仍未接入。
+自托管个人起始页与信息聚合看板。纯原生前端 + Node.js 内置模块后端，零框架、零构建、零 npm 依赖。
+
+功能上覆盖：可视化增删改卡片与 24 列网格布局、11 类组件（搜索 / 日历 / 倒计时 / B 站直播 / RSS / 天气 / 世界时钟 / 快捷导航 / 待办便签 / 万能请求 / 自定义嵌入）、按卡片配置的静默轮询刷新、全局与单卡内容缩放、随机壁纸取色、Chrome 原生书签实时同步、配置历史快照与一键撤销。
+
+配套的 Chrome 扩展还能直接**接管新标签页**（iframe 内嵌起始页，地址栏无二次跳转），并支持把书签一键「放到首页」快捷导航。
 
 ## 技术选型
 
 - 前端：纯原生 HTML/CSS/JS 单文件（`static/index.html`），零框架、零构建。
-- 后端：`server.js`，仅使用 Node.js 内置模块（`http` / `fs` / `path`），无 npm 依赖。
+- 浏览器：依赖 CSS 容器查询（`container-type: size` / `cqw` / `cqh`）与 `color-mix()`，需要 **Chrome / Edge 111+、Safari 16.4+** 一类较新的浏览器。旧内核没有容器查询，卡片内部的自适应字号与条目截断会失效，不保证可用。
+- 后端：`server.js`，仅使用 Node.js 内置模块（`http` / `fs` / `path` / `zlib` 等），无 npm 依赖。
 - 存储：`data/config.json`（首次启动自动生成，写入采用「临时文件 + fsync + 原子 rename」）。
 - 部署：`Dockerfile` + `docker-compose.yml`，挂载 `./data:/app/data`。
 
@@ -13,12 +18,23 @@
 
 ```
 personal-startpage/
-├── server.js            # 静态托管 + /api/config REST API
-├── package.json         # 仅声明启动脚本，无依赖
+├── server.js                     # 静态托管 + 全部 /api 路由
+├── package.json                  # 仅声明启动脚本，无依赖
 ├── static/
-│   └── index.html       # 单文件前端：主题、CSS Grid、设置抽屉、组件引擎
-├── data/
-│   └── config.json      # 持久化配置（首次启动缺失时自动生成）
+│   └── index.html                # 单文件前端：主题、24 列网格、组件引擎、静默刷新调度器
+├── chrome-bookmark-bridge/       # Chrome MV3 扩展：书签同步 + 接管新标签页
+│   ├── manifest.json
+│   ├── background.js             # 监听书签变动并广播
+│   ├── content.js                # postMessage 桥
+│   ├── newtab.html               # 新标签页宿主：全屏 iframe + 加载遮罩
+│   ├── newtab.js                 # 多地址探活、失败降级、地址记忆
+│   └── README.md                 # 扩展安装与原理说明
+├── data/                         # 运行时数据（已 gitignore）
+│   ├── config.json               # 持久化配置
+│   ├── config.json.broken-<时间戳> # 损坏配置的自动备份（重建默认配置时留下）
+│   ├── bookmarks.json            # 书签缓存（供其它设备读取）
+│   ├── backups/                  # 配置历史快照（保留最近 5 份）
+│   └── favicon-cache/            # 图标磁盘缓存（上限 300 个站点）
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
@@ -51,6 +67,23 @@ npm start            # 等价于 node server.js
 npm run start:local  # 只监听回环地址 127.0.0.1:8090
 ```
 
+查看命令行帮助（`--host` / `--port` / `--help`）：
+
+```bash
+node server.js --help
+```
+
+启动成功会打印访问地址、静态目录与配置文件绝对路径：
+
+```
+[2026-12-02 12:00:00] personal-startpage 已启动
+[2026-12-02 12:00:00]   访问地址：http://0.0.0.0:8090
+[2026-12-02 12:00:00]   静态目录：/path/to/static
+[2026-12-02 12:00:00]   配置文件：/path/to/data/config.json
+```
+
+每个请求都会打一行 `方法 路径 状态码 耗时`，便于排查前端取数失败。
+
 ## Docker 部署
 
 ```bash
@@ -58,7 +91,7 @@ docker compose up -d --build
 docker compose logs -f
 ```
 
-容器内固定 `TZ=Asia/Shanghai`、`restart: unless-stopped`，配置目录映射到宿主 `./data`。
+容器内固定 `TZ=Asia/Shanghai`、`restart: unless-stopped`，配置目录映射到宿主 `./data`，并带一个每 30 秒探测 `/api/config` 的 `HEALTHCHECK`。
 
 停止与清理：
 
@@ -66,7 +99,49 @@ docker compose logs -f
 docker compose down
 ```
 
+更新部署（改了 `server.js` / `static/` 后）：
+
+```bash
+docker compose up -d --build
+```
+
+> `static/` 与 `server.js` 是 `COPY` 进镜像的，只改文件不重建容器不会生效；`data/` 是卷挂载，重建不影响数据。
+
+## 运行环境与安全须知
+
+这是**给自己用**的内网看板，没有账号体系，也没有任何鉴权。
+
+- 进程默认监听 `0.0.0.0`，同网段任何设备都能读写你的配置（含 `/api/config` 的 `POST`）。
+- **不要直接暴露到公网**。真要外网访问，请放在 Nginx / Caddy / Tailscale / WireGuard 之后，并在反代层加 Basic Auth 或 IP 白名单。
+- 只想本机用就绑回环：`node server.js --host 127.0.0.1`，或 `npm run start:local`。
+- 若放公网又不想加鉴权，至少把 `POST /api/config`、`POST /api/config/undo`、`POST /api/bookmarks` 在反代上挡掉。
+- `/api/proxy` 可代发任意 `http(s)` 请求（含私网），`/api/embed` 会转发任意网页内容——这在单机场景是功能，暴露到公网就是 SSRF 入口。
+- B 站 Cookie 明文存在 `data/config.json` 里，`GET /api/config` 只回掩码（`••••••` + 末 4 位）。别把 `data/` 提交到公开仓库（已在 `.gitignore` / `.dockerignore` 中排除）。
+- `/api/wallpaper/random` 的自定义 `api` 参数与 `/api/wallpaper/image` 的 `url` 都会拒绝本机与私网地址（返回 `403`），避免图片代理被当成内网探测工具；`/api/bilibili/avatar` 只放行 `*.hdslb.com`。
+- `/api/favicon` 反过来**允许**内网地址（这是刻意设计，用来抓自托管服务的图标），抓取超时 2.5 秒。
+
 ## API
+
+所有接口都没有鉴权，`Content-Type` 为 JSON 的响应统一带 `charset=utf-8`。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| `GET` | `/api/config` | 读完整配置（Cookie 已掩码） |
+| `POST` | `/api/config` | 整体覆盖写配置（带结构校验 + 快照 + 原子写） |
+| `POST` | `/api/config/undo` | 回滚到最近一份快照 |
+| `GET` / `POST` | `/api/bookmarks` | 读书签缓存 / 接收扩展推送的书签树 |
+| `GET` | `/api/bilibili/live` | 关注 UP 主的在播列表 |
+| `GET` | `/api/bilibili/avatar` | 转发 B 站头像（仅 `*.hdslb.com`） |
+| `GET` | `/api/weather` | 按城市名查天气（Open-Meteo，缓存 30 分钟） |
+| `GET` | `/api/rss` | 解析 RSS 2.0 / Atom（缓存 15 分钟） |
+| `POST` | `/api/proxy` | 代发任意 http(s) 请求，绕开 CORS |
+| `GET` | `/api/embed` | 网页嵌入穿墙代理（去掉拒嵌头 + 注入 `<base>`） |
+| `GET` | `/api/wallpaper/random` | 取一张随机壁纸的外链 |
+| `GET` | `/api/wallpaper/image` | 把远程图片代理成同源资源 |
+| `GET` | `/api/favicon` | 抓取并缓存网站高清图标 |
+| `GET` | `/favicon.ico` | 固定 `204`，避免浏览器 404 |
+
+未定义的 `/api/` 路径返回 `404 {"error":"接口不存在：…"}`。
 
 ### GET /api/config
 
@@ -78,7 +153,7 @@ curl http://127.0.0.1:8090/api/config
 
 ### POST /api/config
 
-请求体为完整配置对象，`Content-Type: application/json`。服务端做结构校验，通过后原子写盘并回传落盘后的配置。
+请求体为完整配置对象，`Content-Type: application/json`。服务端做结构校验，通过后原子写盘并回传落盘后的配置。每次写入前会把当前磁盘内容存一份快照到 `data/backups/`（轮转保留最近 5 份）。
 
 ```bash
 curl -X POST http://127.0.0.1:8090/api/config \
@@ -97,6 +172,28 @@ curl -X POST http://127.0.0.1:8090/api/config \
 
 请求体上限 4 MB，非 JSON 的 `Content-Type` 返回 `415`，其他方法返回 `405`。
 
+### POST /api/config/undo
+
+回滚到最近一次快照（即上一次保存前的配置），成功后该快照会被消费掉，可连续撤销。没有快照时返回 `404`。
+
+```bash
+curl -X POST http://127.0.0.1:8090/api/config/undo
+```
+
+前端编辑态工具栏的「↩ 撤销上一步」就是调它。
+
+### GET|POST /api/bookmarks
+
+Chrome 书签同步的落点。`POST` 由扩展经页面推送上来，清洗后写入 `data/bookmarks.json`；`GET` 供手机、其它内网设备读取这份缓存。
+
+```bash
+curl http://127.0.0.1:8090/api/bookmarks
+```
+
+- `GET` 无缓存时返回 `{ ok: true, empty: true, tree: [], stats: { folders: 0, links: 0 }, updatedAt: '' }`。
+- 树做了 **8000 节点 / 16 层**双重上限保护，超限部分截断而非报错。
+- 详见 `chrome-bookmark-bridge/README.md`。
+
 ### GET /api/bilibili/live
 
 代理 B 站关注列表接口，返回「正在直播」的 UP 主。Cookie 只存在服务端，接口不回传明文。
@@ -114,9 +211,30 @@ curl "http://127.0.0.1:8090/api/bilibili/live?force=1"   # 跳过内存缓存强
 
 服务端缓存最近一次成功结果，距上次请求不足 `global.bilibiliRefreshSec` 秒时直接回缓存并附带 `cached: true` 与 `ageSec`，避免前端频繁刷新触发风控。
 
+### GET /api/bilibili/avatar
+
+转发 B 站头像图片，供卡片绕过 `i0.hdslb.com` 等图片域的限制。**只允许 `*.hdslb.com`**，其它域名返回 `403`。
+
+```bash
+curl "http://127.0.0.1:8090/api/bilibili/avatar?url=https%3A%2F%2Fi0.hdslb.com%2F..."
+```
+
+### GET /api/weather
+
+按城市名查天气，数据来自 Open-Meteo（geocoding + forecast），服务端缓存 30 分钟。
+
+```bash
+curl "http://127.0.0.1:8090/api/weather?city=北京"
+curl "http://127.0.0.1:8090/api/weather?city=Shanghai&force=1"
+```
+
+- `city` 必填，最长 40 字符；查不到城市返回 `ok: false` 与提示。
+- 返回实况（`temperature` / `apparent` / `humidity` / `wind` / `windDir` / `visibility` / `text` / `icon`）、今日高低温与降水概率（`todayMax` / `todayMin` / `todayPop`），以及最多 5 天的 `daily` 数组（`date` / `text` / `icon` / `max` / `min` / `pop`）。
+- `visibility` 单位为米（前端按公里展示）；`force=1` 跳过缓存。
+
 ### POST /api/proxy
 
-代发 GET 请求，绕开浏览器 CORS，供 `custom_embed` 的 JSON 模式拉取内网其他端口（如 7788、8765）的数据。
+代发 HTTP 请求，绕开浏览器 CORS，供 `custom_embed` 的 JSON 模式与 `universal_http` 使用。
 
 ```bash
 curl -X POST http://127.0.0.1:8090/api/proxy \
@@ -125,9 +243,20 @@ curl -X POST http://127.0.0.1:8090/api/proxy \
 ```
 
 - `targetUrl` 必须是 http(s)，否则返回 `400`。
-- 可选 `headers` 对象追加自定义请求头（键名限字母数字与 `-`）。
-- 成功返回 `{ ok, status, contentType, data }`，`data` 为自动解析后的 JSON 或原文文本。
-- 上游超时、连接失败、响应超过 2 MB 时返回 `ok: false` 与 `error`。
+- `method` 白名单为 `GET` / `POST` / `PUT` / `PATCH` / `DELETE`，越界值（含 `HEAD`）一律退回 `GET`。
+- `headers` 的键名限 `A-Za-z0-9-`，值截断到 1024 字符；`Content-Type` 未显式给出时，带 body 的请求自动补 `application/json; charset=utf-8`。
+- `body` 可以是字符串（原样发送）或对象（序列化成 JSON）；`GET` 忽略 body。
+- 成功返回 `{ ok, status, contentType, method, data }`，`data` 为自动解析后的 JSON 或原文文本。
+- 上游超时 12 秒、连接失败、响应超过 2 MB 时返回 `ok: false` 与 `error`（注意：这类失败仍是 HTTP `200`，靠 `ok` 字段判断）。
+- 不限制目标地址，内网 / 回环地址也能代理（动作模式打内网脚本就是靠这个）。
+
+动作模式示例（点按钮重启内网服务）：
+
+```bash
+curl -X POST http://127.0.0.1:8090/api/proxy \
+  -H "Content-Type: application/json" \
+  -d '{"targetUrl":"http://192.168.1.10:8080/api/reboot","method":"POST","headers":{"X-Token":"abc"},"body":"{\"force\":true}"}'
+```
 
 ### GET /api/embed
 
@@ -143,19 +272,6 @@ curl "http://127.0.0.1:8090/api/embed?url=https%3A%2F%2Fexample.com"
 - 兼容 gzip / deflate / br 解压，并按 `content-type` 的 charset 解码（`gb2312` 归一到 `gbk`），输出统一转 `utf-8`。
 - 上游超时 15 秒、页面超过 6 MB 时返回 `502` 错误页。
 
-万能请求组件（`universal_http`）用的是同一接口的增强形态：
-
-```bash
-curl -X POST http://127.0.0.1:8090/api/proxy \
-  -H "Content-Type: application/json" \
-  -d '{"targetUrl":"http://192.168.1.10:8080/api/reboot","method":"POST","headers":{"X-Token":"abc"},"body":"{\"force\":true}"}'
-```
-
-- `method` 白名单为 `GET` / `POST` / `PUT` / `DELETE` / `PATCH` / `HEAD`，越界值退回 `GET`。
-- `headers` 的键名限 `A-Za-z0-9-`，值截断到 1024 字符；`Content-Type` 未显式给出时，带 body 的请求自动补 `application/json; charset=utf-8`。
-- `body` 可以是字符串（原样发送）或对象（序列化成 JSON）；`GET` / `HEAD` 忽略 body。
-- 响应额外回传 `method`，便于前端在动作模式下确认实际动词。
-
 ### GET /api/rss
 
 原生解析 RSS 2.0 / Atom，供 `rss_feed` 组件使用。不引第三方库，正则 + 实体解码完成。
@@ -165,9 +281,9 @@ curl "http://127.0.0.1:8090/api/rss?url=https://sspai.com/feed&limit=10"
 curl "http://127.0.0.1:8090/api/rss?url=https://sspai.com/feed&limit=10&force=1"   # 跳过缓存
 ```
 
-- `url` 必须是 http(s)，否则 `400`。
+- `url` 必须是 http(s)，否则 `400`；响应体上限 4 MB。
 - `limit` 范围 1 ~ 50，默认 20。
-- 返回 `{ ok, url, title, items: [{ title, link, date, source, summary }] }`，`cached: true` 表示命中 15 分钟服务端缓存（`RSS_TTL_MS`）。
+- 返回 `{ ok, url, title, items: [{ title, link, date, source, summary }] }`，`cached: true` 表示命中 15 分钟服务端缓存（最多缓存 50 个源）。
 
 ### GET /api/wallpaper/random
 
@@ -184,7 +300,12 @@ curl "http://127.0.0.1:8090/api/wallpaper/random?api=<自定义壁纸API>"
 
 ### GET /api/wallpaper/image
 
-把远程图片代理成同源资源，供 `#bgLayer` 作为背景图使用。
+把远程图片代理成同源资源，供 `#bgLayer` 作为背景图使用，上限 8 MB。
+
+- `url` 必须是 http(s)，否则 `400`。
+- **拒绝本机与私网地址**（`localhost` / `127.*` / `10.*` / `172.16~31.*` / `192.168.*` / `::1` 等），返回 `403`，避免图片代理被当成内网探测工具。
+- 上游超时 12 秒、返回的不是 `image/*`、或体积超过 8 MB 时返回 `502`。
+- 会带上目标站自身的 `Referer`，绕开常见防盗链。
 
 ### GET /api/favicon
 
@@ -198,7 +319,7 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 
 - 取图顺序：首页 `<link rel="icon">`（`apple-touch-icon` 优先，按 `sizes` 取最大）→ `/apple-touch-icon.png`、`/favicon.ico` 等常见路径 → favicon.im / iowen / DuckDuckGo / Google 图标服务兜底。
 - **内网与回环地址不走外部图标服务**（只会拿到灰色占位图），改用 2.5s 短超时直连探测；失败时返回 `404`，前端自动降级为带底色的纯文字首字图标。
-- 缓存两层：内存 7 天 + `data/favicon-cache/` 磁盘缓存（按 origin 哈希命名）；同一站点的并发请求会合并为一次抓取，抓取并发上限 4。
+- 缓存两层：内存 7 天 + `data/favicon-cache/` 磁盘缓存（按 origin 哈希命名，上限 300 项）；同一站点的并发请求会合并为一次抓取，抓取并发上限 4。
 - 响应头带 `Cache-Control: public, max-age=604800`，浏览器侧同周复用。
 
 ### GET /favicon.ico
@@ -209,12 +330,13 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 
 ```json
 {
-  "version": 1,
+  "version": 4,
   "settings": {
     "pageTitle": "我的起始页",
     "theme": "auto",
     "openInNewTab": true,
     "defaultEngineId": "google",
+    "contentScale": 1,
     "background": { "mode": "auto", "value": "", "blur": 6, "dim": 20, "wallpaperApi": "", "tint": true },
     "searchEngines": [
       { "id": "baidu", "name": "百度", "shortcut": "bd", "url": "https://www.baidu.com/s?wd={q}" }
@@ -225,15 +347,14 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
     "bilibiliRefreshSec": 120
   },
   "widgets": [
-    { "id": "w_search", "type": "search", "title": "搜索", "w": 12, "h": 4, "config": { "engineId": "google", "placeholder": "" } },
-    { "id": "w_calendar", "type": "calendar", "title": "日历与时钟", "w": 4, "h": 5, "config": {} },
+    { "id": "w_search", "type": "search", "title": "搜索", "x": 1, "y": 1, "w": 24, "h": 3, "config": { "engineId": "google", "placeholder": "" } },
+    { "id": "w_calendar", "type": "calendar", "title": "日历与时钟", "x": 1, "y": 5, "w": 12, "h": 16, "config": { "days": {} } },
     {
       "id": "w_countdown",
       "type": "countdown",
       "title": "倒计时",
-      "w": 6,
-      "h": 6,
-      "config": { "events": [{ "id": "evt_new_year", "name": "元旦", "target": "2027-01-01T00:00" }] }
+      "x": 13, "y": 5, "w": 12, "h": 16,
+      "config": { "displayMode": "compact", "events": [{ "id": "evt_new_year", "name": "元旦", "target": "2027-01-01T00:00" }] }
     }
   ]
 }
@@ -241,27 +362,79 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 
 字段约束：
 
+- `version`：当前为 4。旧版本（1 / 2 / 3）在启动时自动迁移：12 列网格 → 24×24px 网格、搜索卡收拢到 3 行、`quick_links` 的 `links` 升级为 `items`、`calendar` 补 `days`。
 - `settings.pageTitle`：非空字符串，最长 60。
 - `settings.theme`：`auto` | `dark` | `light`。
-- `settings.defaultEngineId`：必须是 `searchEngines` 里已存在的 `id`，否则退回第一个。搜索卡片自身的 `engineId` 优先；在全局设置里改默认引擎时，前端会同步改写已有搜索卡片，保证下次打开生效。
+- `settings.defaultEngineId`：必须是 `searchEngines` 里已存在的 `id`，否则退回第一个。搜索卡片自身的 `engineId` 优先；在全局设置里改默认引擎时，前端会同步改写已有搜索卡片。
+- `settings.contentScale`：全局内容缩放，`0.85 ~ 1.3`，默认 1。
 - `settings.background.mode`：`auto` | `gradient` | `solid` | `image` | `wallpaper` | `none`。
 - `settings.background.blur` / `dim`：`0 ~ 30`（px）与 `0 ~ 85`（%），对应 `--wall-blur` / `--wall-dim`。
 - `settings.background.wallpaperApi`：可选的自定义壁纸 API，最长 2048，留空走 Bing。
 - `settings.background.tint`：布尔，是否允许壁纸取色覆盖主题色。
-- `searchEngines[]`：至少 1 个、最多 30 个；`url` 必须是 http(s) 且包含 `{q}`；`id` 不可重复。
-- `widgets[]`：最多 60 个；`w` 吸附到 12 列网格（3/4/6/8/9/12），`h` 为 48px 行数；`id` 不可重复。旧配置的 `colSpan`（1/2）会自动映射为 `w = 6 / 12`，无需手动迁移。
+- `searchEngines[]`：至少 1 个、最多 30 个；`url` 必须是 http(s) 且包含 `{q}`；`shortcut` 最长 16；`id` 不可重复。
+- `widgets[]`：最多 60 个；`x` / `y` 为网格坐标（`x` 1~24，且 `x + w - 1` 不超过 24），`w` 为 1~24 列，`h` 为 1~32 行（每行 24px）；`id` 不可重复。旧配置的 `colSpan`（1/2）会自动映射为 `w = 12 / 24`。
 - `global.bilibiliCookie`：字符串，最长 4096，默认空。`GET /api/config` 只回传掩码（保留前若干位 + `hasCookie` / `hasSessData` 布尔），前端把掩码原样提交回来时服务端保留原值不覆盖。
-- `global.bilibiliRefreshSec`：30 ~ 3600 的整数，默认 120。
+- `global.bilibiliRefreshSec`：30 ~ 3600 的整数，默认 120，**仅控制服务端 B 站缓存时长**；前端轮询间隔由各卡片自己的 `refreshSec` 决定（见下节）。
+
+### 各组件 config 字段
+
+| 类型 | 字段 |
+| --- | --- |
+| `search` | `engineId`、`placeholder` |
+| `countdown` | `displayMode`（`compact` / `grid` / `detailed`）、`events[]`（最多 50 个）：`id` / `name` / `target`（`YYYY-MM-DDTHH:mm`） |
+| `calendar` | `days`：`{ "YYYY-MM-DD": [{ id, text, done }] }`，单日最多 50 条、总计最多 2000 条；`text` 最长 200 |
+| `bilibili_live` | `refreshSec`（默认 60，0 = 关闭） |
+| `custom_embed` | `mode`（`iframe` / `json`）、`iframeUrl`、`height`（120~2000）、`useEmbedProxy`、`apiUrl`、`arrayPath`、`titleField`、`subtitleField`、`linkField`、`refreshSec`（15~3600） |
+| `rss_feed` | `url`、`limit`（1~50）、`refreshSec`（默认 900，0 = 关闭） |
+| `world_clock` | `cities[]`：`name` / `tz`（IANA 时区） |
+| `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]` |
+| `quick_links` | `items[]`（最多 60 个）：`id` / `kind`（`link` / `folder`）/ `name`（最长 40）/ `url` / `icon` / `bgColor` / `children[]`（每个文件夹最多 60 个） |
+| `todo_memo` | `items[]`（最多 200 条）：`id` / `text`（最长 200）/ `done` / `createdAt`；`memo`（最长 4000） |
+| `weather` | `city`（最长 40）、`refreshSec`（默认 1200，0 = 关闭） |
+
+所有组件都支持可选的 `contentScale`（`0.8 ~ 1.5`），与全局缩放相乘生效，缺省按 1.0。
+
+## 静默刷新
+
+只有真正联网取数的组件参与轮询，纯本地组件（`search` / `countdown` / `calendar` / `world_clock` / `quick_links` / `todo_memo`）永不联网。
+
+| 组件 | 默认间隔 | 关闭方式 |
+| --- | --- | --- |
+| `bilibili_live` | 60 秒 | `refreshSec = 0` |
+| `weather` | 1200 秒（20 分钟） | `refreshSec = 0` |
+| `rss_feed` | 900 秒（15 分钟） | `refreshSec = 0` |
+| `universal_http`（数据模式） | 0（仅手动） | 默认即关闭，`pollSec > 0` 开启 |
+
+间隔在每张卡片的「参数设置」里改，允许范围 10 ~ 86400 秒，0 表示关闭；动作模式下不轮询。
+
+调度器（`silentRefresh`）的行为：
+
+- **每卡一个独立定时器**，互不干扰；改间隔后自动重排。
+- **后台暂停**：标签页不可见时全部停表，不产生无效请求；切回前台或从 bfcache 恢复时，对已超期的卡片并发补刷，没超期的重新计时。
+- **失败退避**：连续失败按 2 的幂退避，最多放大到 4 倍周期；「无需刷新」的结局（如未配置 Cookie / 城市）不计入失败。
+- **成功提示**：同步完成后卡片右上角按钮呼吸一次（0.8s），不弹全局 toast，不影响卡片高度与截断结果。
+- **手动刷新**成功后会把下次触发时间重置，避免刚点完又立刻自动刷一次。
+- 卡片删除或换类型时注销定时器；`pagehide` 清空全部定时器。
+
+> `custom_embed` 的 JSON 模式用的是它自己的定时器（`refreshSec`，15 ~ 3600 秒），不走上面这个统一调度器。
 
 ## 前端交互
 
 - **展示态 / 编辑态分离**：默认是纯净浏览态——没有拖拽手柄、没有卡片按钮、没有工具栏；顶部导航栏的「编辑模式」按钮是唯一入口。
-- **编辑态浮动工具栏**：开启后顶部浮现半透明工具栏，含「+ 添加组件」「全局与壁纸设置」「完成编辑」；同时全部卡片进入可编辑态（柔和虚线边框 + 右下角缩放手柄 + 右上角「参数设置 / 删除」）。
-- **可视化添加组件**：点「+ 添加组件」弹出居中模态框，左侧按「基础信息 / 内容订阅 / 效率工具」分类，右侧是该组件的**真实样式实时预览**与列/行数选择，确认后直接插入网格并持久化。
+- **顶栏按钮**：编辑模式、浏览器书签、随机切换壁纸、主题。
+- **编辑态浮动工具栏**：「+ 添加组件」「↩ 撤销上一步」「全局设置」「完成编辑」；同时全部卡片进入可编辑态（柔和虚线边框 + 右下角缩放手柄 + 右上角「参数设置 / 删除」）。
+- **可视化添加组件**：点「+ 添加组件」弹出居中模态框，左侧按「基础信息 / 内容订阅 / 效率工具」分类，右侧是该组件的**真实样式实时预览**与列 / 行数选择，确认后直接插入网格并持久化。
 - **自动保存**：任何改动立即局部重绘并防抖 `POST /api/config`，右上角浮出「已保存」；校验不通过时提示「待完善」且不落盘。
-- **快捷键**：搜索框内输入 `b` + 空格自动切到 B 站（依 `shortcut` 字段匹配），`Ctrl/Cmd + K` 聚焦搜索框，`Esc` 关闭弹层。
+- **撤销**：工具栏「↩ 撤销上一步」调 `POST /api/config/undo` 回滚到上次保存前。
+- **快捷键**：搜索框内输入 `b` + 空格自动切到 B 站（依 `shortcut` 字段匹配）；`Ctrl/Cmd + K` 与 `/` 都能聚焦搜索框（在输入框里时不拦截）；`Esc` 关闭弹层。
 - **随机壁纸**：顶部栏的随机按钮调 `/api/wallpaper/random`，换图后自动取色。
-- **护眼滑块**：全局设置里的「背景模糊度 0~30px」与「暗色遮罩浓度 0~85%」拖动即时生效并入配置。
+- **浏览器书签**：顶栏「书签」按钮打开浮层，支持标题 / 网址 / 文件夹搜索，`↑↓` 选择、`Enter` 打开。
+
+### 24 列网格与尺寸吸附
+
+- 网格为 **24 列 × 24px 行**，卡片用 `x` / `y` / `w` / `h` 定位。
+- 预设档位：微缩卡 `4×3`、紧凑卡 `6×4`、标准方卡 `8×6`、宽卡 `12×6`、通栏 `24×3`。
+- 拖拽右下角手柄时，宽高落在某档位 **±14px** 内会自动吸附；越过阈值即解锁为自由微调。
 
 ### 二维自适应排版（无内部滚动条）
 
@@ -271,30 +444,54 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 - `bilibili_live` 在 `@container card (max-height: 230px)` 下切换为**紧凑胶囊模式**：隐藏直播间标题与已播时长，只留呼吸灯头像 + `LIVE` 角标 + 主播名，横向流式排列。
 - 宽卡片（`min-width: 560px` / `900px`）下列表自动排成 2 / 3 列，避免长条留白。
 
-### V1 组件
+### 内容缩放
 
-| 类型 | 能力 |
-| --- | --- |
-| `search` | 引擎标签切换、`{q}` 占位符跳转、快捷键前缀切换、自定义提示文案；跟随全局「默认搜索引擎」 |
-| `countdown` | 多事件、实时刷新天/时/分/秒、过期高亮为红色 |
-| `calendar` | 实时数字时钟 + 星期、当月月历、今日高亮、前后翻月、回到今天 |
+两级相乘，只驱动卡片内部字号与间距，**不改卡片外框尺寸**（因此不影响布局与拖拽吸附）：
 
-### V2 组件
+- 单卡：参数设置里的滑块，`80% ~ 150%`，写入 `widget.config.contentScale`，100% 时该字段不落盘。
+- 全局：全局设置里的滑块，`85% ~ 130%`，写入 `settings.contentScale`。
+- 快捷导航的图标尺寸由 JS 计算，会额外乘上生效倍率一起缩放。
 
-| 类型 | 能力 |
-| --- | --- |
-| `bilibili_live` | 关注 UP 主在播列表：头像粉色呼吸灯外圈 + `LIVE` 角标、昵称、直播间标题、分区标签、按 `live_time` 实时累加的已播时长（`HH:mm:ss`）、卡片头部手动刷新按钮；点击条目新标签页打开直播间。未配置 Cookie 时提示去设置填写，无人开播显示空状态；矮卡片自动转胶囊模式 |
-| `custom_embed` | 双模式。模式 A（`iframe`）：填任意内网/外网 URL 与卡片高度，渲染圆角自适应 iframe。模式 B（`json`）：填接口 URL（经 `/api/proxy` 拉取）、数组路径（如 `data.list`，留空为根数组）、标题/副标题/跳转链接字段名，渲染统一风格的列表卡片并支持定时刷新 |
+### 组件一览
 
-### V4 组件
+| 类型 | 分类 | 能力 |
+| --- | --- | --- |
+| `search` | 基础信息 | 引擎标签切换、`{q}` 占位符跳转、`快捷键 + 空格`切换、自定义提示文案；跟随全局「默认搜索引擎」 |
+| `calendar` | 基础信息 | 实时数字时钟 + 星期、当月月历、今日高亮、前后翻月、回到今天；点日期可加日程（带完成勾选），单日最多 50 条 |
+| `countdown` | 基础信息 | 多事件倒计时，天 / 时 / 分 / 秒实时跳动，过期高亮为红色；`compact` / `grid` / `detailed` 三种显示模式 |
+| `weather` | 基础信息 | 单城市实况：温度、体感、湿度、风力风向、能见度、今日高低温与降水概率，附未来 3~4 天预报；矮卡片自动收起预报区 |
+| `bilibili_live` | 内容订阅 | 关注 UP 主在播列表：头像粉色呼吸灯 + `LIVE` 角标、昵称、直播间标题、分区、按 `live_time` 实时累加的已播时长；点击打开直播间；矮卡片转胶囊模式 |
+| `rss_feed` | 内容订阅 | 填订阅地址与条数，服务端原生解析 RSS/Atom 并缓存 15 分钟；展示标题、来源、相对时间；高度不足折叠为「+N 篇」 |
+| `quick_links` | 效率工具 | 网站图标网格，支持文件夹收纳、编辑态原位拖拽排序、图标留空时自动抓取高清 favicon（失败降级为首字色块） |
+| `todo_memo` | 效率工具 | 卡片内直接输入待办、勾选完成，附随手便签（自动保存） |
+| `world_clock` | 基础信息 | 任意多个 IANA 时区（内置北京/东京/首尔/新加坡/悉尼/迪拜/伦敦/巴黎/莫斯科/纽约/洛杉矶/圣保罗/UTC），秒级跳动，标注与本机时差 |
+| `universal_http` | 效率工具 | **数据模式**：自定义方法 / URL / Headers / Body，按点分路径取数组，渲染列表或指标卡，可设轮询。**动作模式**：可配多个按钮，点击向后端脚本或 Webhook 发请求并浮出返回状态 |
+| `custom_embed` | 效率工具 | **iframe 模式**：填任意 URL 与高度，经 `/api/embed` 穿墙代理渲染。**JSON 模式**：填接口 URL（经 `/api/proxy`）、数组路径、字段映射，渲染统一列表并按 `refreshSec` 定时刷新 |
 
-| 类型 | 能力 |
-| --- | --- |
-| `rss_feed` | 填订阅地址与显示条数，服务端原生解析 RSS/Atom 并缓存 15 分钟；展示标题、来源、相对时间，点击新标签页阅读；高度不足自动折叠为「+N 篇」 |
-| `world_clock` | 任意多个 IANA 时区（内置北京/东京/首尔/新加坡/悉尼/迪拜/伦敦/巴黎/莫斯科/纽约/洛杉矶/圣保罗/UTC 预设），秒级跳动，标注与本机的时差；随卡片宽高自动换行或单列 |
-| `universal_http` | **数据读取模式**：自定义方法 / URL / Headers JSON / Body JSON，按点分路径取数组，渲染为列表或关键指标卡，可设轮询间隔（0 = 仅手动）。**动作触发模式**：渲染一个自定义名称的按钮，点击即向后端脚本或 Webhook 发请求并浮出返回状态 |
+## Chrome 书签同步
 
-三类组件都通过 `registerWidget` 注册，添加组件弹窗自动归类出现。
+`chrome-bookmark-bridge/` 是一个 MV3 扩展，做两件事：把 Chrome 原生书签实时推到起始页，以及**接管新标签页**。
+
+### 书签同步
+
+1. `chrome://extensions` 打开开发者模式 → 「加载已解压的扩展程序」选中该目录。
+2. 打开起始页，点顶栏「书签」按钮，显示「N 条 · M 夹」即同步成功。
+3. 页面会把书签树 `POST /api/bookmarks` 缓存到后端，手机/其它设备打开同一台服务器也能看到。
+
+书签浮层支持：左侧文件夹树、标题 / 网址 / 文件夹搜索、`↑↓` 选择、`Enter` 打开、搜索框为空时 `Backspace` 返回上级、网格 / 列表两种视图（选择记在 `localStorage`），以及每条的「+ 放到首页」——把该书签直接追加进第一张 `quick_links` 卡片。
+
+### 接管新标签页
+
+`manifest.json` 里声明了 `chrome_url_overrides.newtab`，装好扩展后新开标签页直接就是起始页：
+
+- 用**全屏 iframe** 内嵌，而不是重定向，所以地址栏不会出现 `http://…:8090` 的二次跳动。
+- 候选地址按 `192.168.10.50:8090` → `127.0.0.1:8090` → `localhost:8090` 顺序并行探活（单个 1.5s 超时），成功后记进 `chrome.storage.local`，下次直接打开不再探测。
+- iframe 6 秒没 `load` 就自动降级到下一个候选；全挂时停在「起始页没有响应」，给出「重试 / 切换地址」。
+- 地址面板可以手填任意地址，留空表示自动探测。**换了自己的 IP 记得改 `newtab.js` 顶部的 `CANDIDATES`**。
+
+> 不想被接管的话，把 `manifest.json` 里的 `chrome_url_overrides` 整段删掉再重新加载扩展，书签同步功能不受影响。
+
+安装细节、内网 IP 的 `matches` 配置、工作原理与常见问题见 `chrome-bookmark-bridge/README.md`。
 
 ## 扩展插槽
 
@@ -307,7 +504,15 @@ registerWidget('my_widget', {
   create: function (widget, ctx) {
     var root = el('div', 'w-mine');
     // 挂载时拉数据、绑定交互
-    return { el: root, headAction: null, update: function (next) {}, tick: function (now) {} };
+    return {
+      el: root,
+      headAction: null,
+      tick: function (now) {},
+      resize: function (tier, box) {},
+      update: function (next, reason) {},
+      setEditing: function (editing) {},
+      destroy: function () {}
+    };
   },
   editor: function (widget, ctx) {
     return el('p', 'form-hint', '卡片参数表单');
@@ -315,70 +520,119 @@ registerWidget('my_widget', {
 });
 ```
 
-可选钩子：`headAction` 会挂到卡片头部（`bilibili_live` 的刷新按钮就是这么放的）；`tick(now)` 由全局定时器驱动，`countdown` 与 `bilibili_live` 的已播时长靠它每秒更新；`update(widget)` 在配置变更后调用，实现里应自行判断哪些字段真正影响渲染，避免无谓重建（`custom_embed` 的 iframe 靠这个避免改标题时重新加载）。
+可选钩子：
 
-`ctx.notifyChange(widget)` 会触发局部重绘与自动保存；抽屉的「添加卡片」下拉会自动出现新类型。
+- `headAction`：挂到卡片头部（`bilibili_live` 的刷新按钮就是这么放的）。
+- `tick(now)`：由全局 1 秒定时器驱动（`countdown` 与 `bilibili_live` 的已播时长靠它）。
+- `resize(tier, box)`：卡片尺寸或档位变化后调用，适合重算截断。`tier` 为 `xs` / `sm` / `md` / `lg` 等档位，`box` 含实际 `width` / `height`。
+- `update(widget, reason)`：配置变更后调用，实现里应自行判断哪些字段真正影响渲染，避免无谓重建（`custom_embed` 的 iframe 靠这个避免改标题时重新加载）。`reason` 为 `'global'` 时表示全局设置变了。
+- `setEditing(editing)`：进入 / 退出编辑态的通知。
+- `destroy()`：卡片销毁时调用，**务必在这里注销定时器**（联网组件要调 `silentRefresh.unregister(widget.id)`）。
+
+联网组件还应调用 `silentRefresh.register(widget.id, { widget, button, run })` 接入统一轮询，`run()` 返回 `true`（成功）/ `false`（失败）/ `'skip'`（无需刷新）。`ctx.notifyChange(widget)` 会触发局部重绘与自动保存。
 
 ## 验证步骤
 
 1. 启动服务，终端出现 `personal-startpage 已启动` 与访问地址。
-2. 访问 <http://127.0.0.1:8090>，应看到通栏搜索卡片、日历卡片、倒计时卡片。
+2. 访问 <http://127.0.0.1:8090>，应看到默认卡片（搜索、日历、倒计时等）。
 3. 搜索框输入 `b` + 空格，标签自动切到「B站」；再输入关键词回车，新标签打开 B 站搜索结果。
-4. 点右上角齿轮，改页面标题为任意文本，右上角浮出「已保存」；浏览器标签标题同步变化。
-5. 抽屉内「添加卡片」选择「倒计时」→ 立即出现新卡片；点「↑」「↓」或拖拽标题行调整顺序，网格顺序同步变化。
+4. 点「编辑模式」→ 顶部浮现工具栏，卡片长出虚线边框与手柄；点「完成编辑」一切编辑元素消失。
+5. 点「+ 添加组件」→ 选类型、调列/行数，右侧预览实时变化；确认后卡片插入网格。
 6. 刷新页面，标题、卡片顺序与各项修改保持不变。
 7. 打开 `data/config.json`，确认改动已写入且内容为缩进 2 空格的合法 JSON。
 8. 校验失败路径：把某个引擎 URL 的 `{q}` 删掉，抽屉底部显示「待完善」，`data/config.json` 不变。
-9. 接口自检：
+9. 改点东西后点工具栏「↩ 撤销上一步」，配置回到上一版。
+
+### 自适应与缩放
+
+10. 把「B站关注直播」卡片压到 3 行高 → 条目变成横向胶囊（只剩呼吸灯头像 + `LIVE` + 主播名），且**没有滚动条**。
+11. 把任意列表卡片压到很矮 → 多余条目收进「+N 项」角标；点角标展开才出现 3px 极细滚动条。
+12. 拖宽卡片到 560px / 900px 以上 → 列表自动从单列变 2 列 / 3 列。
+13. 拖动右下角手柄，宽高在预设档位 ±14px 内会自动吸附。
+14. 全局设置拖「内容缩放」→ 所有卡片内部字号一起缩放，卡片外框尺寸与位置不变；单卡参数里再调 `contentScale` 会在全局基础上再乘一层。
+
+### 静默刷新
+
+15. 加一张 B 站卡，打开 DevTools Network，约 60 秒后可见 `/api/bilibili/live` 自动请求，按钮呼吸一次。
+16. 切到别的标签页等待 2 分钟再切回 → 立即补刷一次（超期），之后恢复正常节奏。
+17. 把某卡 `refreshSec` 改成 0 → 不再自动请求，只剩手动刷新按钮。
+
+### 接口自检
 
 ```bash
 curl -i http://127.0.0.1:8090/api/config
 curl -i -X POST http://127.0.0.1:8090/api/config -H "Content-Type: application/json" -d '{"settings":{}}'
-```
-
-### V2 验证
-
-1. `curl -i http://127.0.0.1:8090/favicon.ico` 返回 `204`，浏览器 Network 面板不再出现 favicon 404。
-2. `curl http://127.0.0.1:8090/api/bilibili/live` 未配 Cookie 时返回 `{"status":"no_cookie",…}`。
-3. 抽屉「全局配置」粘贴含 `SESSDATA` 的 Cookie → 保存后刷新页面，输入框显示掩码且状态变为「已保存（掩码显示，保持不动即不修改）」；重启服务后 `data/config.json` 里的 Cookie 仍是完整明文。
-4. 添加「B站关注直播」卡片：已开播时显示头像呼吸灯 + `LIVE` 角标 + 已播时长（等 2 秒确认秒数在走）；点条目在新标签打开对应直播间；无人开播显示空状态。
-5. 添加「自定义网址 / API」卡片，选模式 A 填 `http://127.0.0.1:8090/api/config`，确认 iframe 正常加载；再改卡片标题，确认 iframe 不重新加载（Network 面板无新请求）。
-6. 同一组件选模式 B，接口地址填 `http://127.0.0.1:8090/api/config`、数组路径 `settings.searchEngines`、标题字段 `name`、副标题 `shortcut`，确认渲染出 5 条可点击的列表。
-7. `curl -X POST http://127.0.0.1:8090/api/proxy -H "Content-Type: application/json" -d '{"targetUrl":"file:///etc/passwd"}'` 返回 `400`（非 http(s) 被拒）。
-
-### V4 验证
-
-编辑模式与展示态隔离：
-
-1. 打开页面，确认**没有**任何拖拽手柄、卡片按钮或工具栏；顶部只有「编辑模式」「随机壁纸」「主题」三个按钮。
-2. 点「编辑模式」→ 顶部浮现半透明工具栏（添加组件 / 全局与壁纸设置 / 完成编辑），卡片变虚线边框并长出右下角手柄与右上角按钮。
-3. 点「完成编辑」→ 一切编辑态元素消失，回到纯净浏览态。
-
-二维自适应（无内部滚动条）：
-
-4. 把「B站关注直播」卡片拖到 3 行高 → 直播间条目变成横向胶囊（只剩呼吸灯头像 + `LIVE` + 主播名，标题与已播时长隐藏），且**没有滚动条**。
-5. 把任意列表卡片压到很矮 → 多余条目收进「+N 项」角标；点角标展开才出现 3px 极细滚动条。
-6. 拖宽卡片到 560px / 900px 以上 → 列表自动从单列变 2 列 / 3 列。
-
-默认搜索引擎：
-
-7. 全局设置里把「默认搜索引擎」改为 Google → 搜索栏标签立刻切到 Google，`data/config.json` 的 `settings.defaultEngineId` 为 `google` 且搜索卡片 `config.engineId` 同步为 `google`；刷新页面仍选中 Google。
-
-壁纸与取色：
-
-8. 点顶部「随机壁纸」→ 背景换成另一张图，几秒内 `--accent` 随图片主色变化（可在 DevTools 里看 `document.documentElement.style`）。
-9. 全局设置里拖「背景模糊度」→ `#bgLayer` 的 `filter: blur(Npx)` 实时变化；拖「暗色遮罩浓度」→ `#bgLayer` 上方遮罩的 rgba alpha 实时变化；两者都写入 `background.blur` / `background.dim`。
-
-新组件：
-
-10. 添加「RSS 订阅」，填 `https://sspai.com/feed` → 出现标题、来源、「N 小时前」；点条目新标签打开原文。
-11. 添加「世界时钟」，加北京/东京/纽约 → 秒级跳动，标注「同时区 / 快 N 小时 / 慢 N 小时」。
-12. 添加「万能请求」，数据模式填 `https://httpbin.org/json`、数组路径 `slideshow.slides`、标题字段 `title` → 渲染列表；切到动作模式并把按钮名改成「重启小主机」→ 卡片变成一个按钮，点击后浮出 `HTTP 200 · …` 状态。
-13. 接口自检：
-
-```bash
-curl "http://127.0.0.1:8090/api/rss?url=https://sspai.com/feed&limit=3"   # 首次 cached:false，再次 cached:true
-curl  "http://127.0.0.1:8090/api/wallpaper/random"
+curl -i http://127.0.0.1:8090/favicon.ico                                   # 204
+curl http://127.0.0.1:8090/api/bilibili/live                                # 未配 Cookie 返回 no_cookie
+curl "http://127.0.0.1:8090/api/weather?city=北京"
+curl "http://127.0.0.1:8090/api/rss?url=https://sspai.com/feed&limit=3"     # 首次 cached:false，再次 true
+curl http://127.0.0.1:8090/api/bookmarks                                    # 无缓存时 empty:true
+curl -X POST http://127.0.0.1:8090/api/proxy -H "Content-Type: application/json" \
+  -d '{"targetUrl":"file:///etc/passwd"}'                                   # 400，非 http(s) 被拒
 curl -X POST http://127.0.0.1:8090/api/proxy -H "Content-Type: application/json" \
   -d '{"targetUrl":"https://httpbin.org/put","method":"PUT","headers":{"X-Probe":"v4"},"body":"{\"a\":1}"}'
 ```
+
+Docker 部署后确认容器健康：
+
+```bash
+docker compose ps          # STATUS 应为 Up ... (healthy)
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/api/config   # 200
+```
+
+## 故障排查
+
+**端口被占用**
+
+启动日志会打 `启动失败：0.0.0.0:8090 已被占用，请换一个端口`。换端口或用 `--port` 指定。
+
+**配置写坏了 / 页面变回默认卡片**
+
+服务端读不到合法 JSON 时会把坏文件重命名为 `data/config.json.broken-<时间戳>` 并重建默认配置，日志里有对应提示。想找回内容就从 `data/backups/` 里挑一份快照，或直接改文件名恢复那个 `.broken-*`。
+
+**改完配置但重启后没生效**
+
+`static/` 与 `server.js` 在 Docker 里是 `COPY` 进镜像的，只改文件不重建容器不会生效：`docker compose up -d --build`。
+
+**B 站直播卡一直提示未配置**
+
+`global.bilibiliCookie` 必须含 `SESSDATA`。填的时候从浏览器 DevTools → Network → 任意 `bilibili.com` 请求里复制完整 `Cookie` 请求头。保存后接口只回掩码（`••••••` + 末 4 位），把掩码原样提交回来不会被覆盖成掩码本身。
+
+**B 站接口返回 `error` 但 Cookie 看起来正常**
+
+Cookie 会过期。重新复制一份即可。服务端有 `bilibiliRefreshSec`（默认 120 秒）缓存，别把前端轮询也调到很密，容易触发风控。
+
+**天气查不到城市**
+
+`city` 走 Open-Meteo 的 geocoding，中文名不一定命中。换成拼音或英文（`Beijing` / `Shanghai`）通常更稳。
+
+**RSS 一直是空的**
+
+先直接 curl 一次 `/api/rss?url=...` 看 `ok` 与 `error`。常见原因是订阅地址需要 UA、返回的不是 RSS/Atom，或响应超过 4 MB。缓存 15 分钟，调试时加 `force=1`。
+
+**快捷导航图标是灰色块**
+
+内网 / 回环地址故意不走外部图标服务（只会拿到占位图），改用 2.5 秒直连探测；探测失败才降级成首字色块。给该站点配好 `<link rel="icon">` 或手动填 `icon` 即可。
+
+**iframe 嵌入的页面白屏**
+
+目标站可能：
+- 靠 JS 动态渲染，`/api/embed` 只能转发首屏 HTML；
+- 依赖 Cookie / 登录态，代理不转发 `set-cookie`；
+- 页面超过 6 MB 或 15 秒未响应，此时会渲染成 `502` 错误页。
+
+**书签浮层显示「未同步」**
+
+按顺序排查：扩展是否启用 → 起始页地址是否命中 `manifest.json` 的 `matches`（默认只覆盖 `localhost` / `127.0.0.1`）→ 刷新一次页面让 content script 重新注入。用内网 IP 打开时需要在 `matches` 里加精确主机名（Chrome 不支持 `192.168.*` 通配）。
+
+**新标签页打不开起始页**
+
+改过 IP / 端口的话，编辑 `chrome-bookmark-bridge/newtab.js` 顶部的 `CANDIDATES` 数组，然后到 `chrome://extensions` 点扩展的刷新。地址面板里手填一次也可以，会记进 `chrome.storage.local`。
+
+**卡片内容被截断成「+N 项」**
+
+这是设计行为：容器查询按卡片实际高度决定可见条目数，没有内部滚动条。拖高卡片，或点角标展开（展开后才有 3px 细滚动条）。
+
+## 许可证
+
+MIT
