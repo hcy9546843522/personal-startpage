@@ -9503,16 +9503,22 @@ registerWidget('weather', {
       }
     }
 
-    function showState(text, withAction) {
+    function showState(text, action) {
       main.textContent = '';
       main.hidden = true;
       stateNode.hidden = false;
       stateNode.textContent = '';
       stateNode.appendChild(document.createTextNode(text));
-      if (withAction) {
+      // action: 'settings' 去设置 / 'retry' 重新读取 / 省略 = 纯文案
+      if (action === 'settings') {
         const btn = el('button', 'btn btn-primary btn-sm', '去设置');
         btn.type = 'button';
         btn.addEventListener('click', function () { openDrawer(); });
+        stateNode.appendChild(btn);
+      } else if (action === 'retry') {
+        const btn = el('button', 'btn btn-primary btn-sm', '重试');
+        btn.type = 'button';
+        btn.addEventListener('click', function () { load(true); });
         stateNode.appendChild(btn);
       }
     }
@@ -9738,29 +9744,39 @@ registerWidget('weather', {
       if (loading || !mounted) return 'skip';
       const background = silent === true && force !== true;
       if (!city) {
-        showState('还没有设置城市，点右上角设置填写后即可显示天气。', true);
+        showState('还没有设置城市，点右上角设置填写后即可显示天气。', 'settings');
         // 没设城市属于「无需刷新」，不计入失败退避
         return 'skip';
       }
       loading = true;
       if (!background) refreshBtn.disabled = true;
-      if (main.hidden && !background) showState('正在读取天气…', false);
+      // 用「是否已有成功渲染的数据」判断，而不是 main.hidden：
+      // 卡片刚挂载时 main 本来就是可见的空壳，按 main.hidden 判断会导致
+      // 首次加载既不出「正在读取」，失败时也不出错误文案，头部整片空白。
+      const hasContent = !!lastPayload;
+      if (!hasContent && !background) showState('正在读取天气…', false);
 
       let ok = false;
       try {
         const url = '/api/weather?city=' + encodeURIComponent(city) + (force ? '&force=1' : '');
-        const response = await fetch(url, { cache: 'no-store' });
+        // 后端最坏情况要串几次上游重试（约 35s），前端给 45s 兜底：
+        // 这样慢网下是「稍后出结果」，而不是浏览器层面直接 AbortError。
+        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(45000) });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload && payload.error ? payload.error : 'HTTP ' + response.status);
         if (!payload.ok) {
-          if (!background) showState(payload.error || '天气获取失败', true);
+          // 只有卡片现在真的是空的才显示错误；已有内容（快照或上一轮成功）保持不动。
+          if (!hasContent && !background) showState(payload.error || '天气获取失败', 'retry');
+          else if (!background) console.warn('[天气] 刷新失败，保留当前内容：', payload.error || '未知错误');
           ok = false;
         } else {
           // v18：差分 —— 温度/体感/湿度/风力/高低温/预报全都没变时，
           // 一个节点都不重建，卡片高度与截断结果保持原样，余光看不到任何跳动。
           if (weatherSig(payload) !== renderedSig) {
             render(payload);
-            // 成功结果连同城市一起进快照，下次首屏直接出天气
+          }
+          // 成功结果（含 stale 兜底数据）连同城市一起进快照，下次首屏直接出天气
+          if (!payload.stale) {
             const snapshot = {};
             snapshot[bootKey] = { city: city, data: payload, at: Date.now() };
             patchBootCache({ weather: snapshot });
@@ -9768,9 +9784,10 @@ registerWidget('weather', {
           ok = true;
         }
       } catch (err) {
+        const reason = err && err.name === 'TimeoutError' ? '请求超时' : (err && err.message ? err.message : '网络异常');
         // 已有天气在显示（可能来自首屏快照）就静默保留，不让错误提示打断画面
-        if (main.hidden && !background) showState('读取失败：' + (err && err.message ? err.message : '网络异常'), false);
-        else if (!background) console.warn('[天气] 后台刷新失败，保留当前内容：', err && err.message ? err.message : err);
+        if (!hasContent && !background) showState('读取失败：' + reason, 'retry');
+        else if (!background) console.warn('[天气] 刷新失败，保留当前内容：', reason);
         ok = false;
       } finally {
         loading = false;

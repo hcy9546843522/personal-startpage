@@ -2157,8 +2157,39 @@ async function handleFavicon(req, res, query) {
 /* ------------------------------------------------------------------ */
 
 const WEATHER_TTL_MS = 30 * 60 * 1000;
+/**
+ * 过期缓存的兜底期：上游抖动时宁可继续显示几小时前的天气，也不要让卡片
+ * 头部整块变成「读取失败」。超过这个时长才彻底作废。
+ */
+const WEATHER_STALE_MAX_MS = 24 * 60 * 60 * 1000;
 const weatherCache = new Map();
 const WEATHER_CACHE_MAX = 60;
+/** 同一城市的并发请求合并成一次上游往返（首屏 + 手动刷新会同时打过来）。 */
+const weatherInflight = new Map();
+
+/**
+ * 地理编码结果（城市名 → 经纬度）几乎不变：进程内长期缓存并落盘，
+ * 重启后也不必再查一次。这是天气链路上最慢的一跳。
+ */
+const GEO_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const GEO_CACHE_MAX = 200;
+const GEO_CACHE_FILE = path.join(DATA_DIR, 'weather-geo-cache.json');
+/**
+ * 地理编码单独用更短的超时 + 多次重试：首次 TLS 握手偶发卡到 10s 以上，
+ * 用 12s 的单次超时会把整张天气卡一起拖死。
+ */
+const GEO_TIMEOUT_MS = 5000;
+const GEO_ATTEMPTS = 3;
+/** 地理编码找不到城市时，记住这个结论一小段时间，避免每次刷新都白跑一趟。 */
+const GEO_MISS_TTL_MS = 10 * 60 * 1000;
+
+const geoCache = new Map();
+let geoCacheWriteTimer = null;
+let geoCacheWriting = false;
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 /** WMO 天气码 → 中文描述 + 图标。 */
 const WEATHER_CODES = {
@@ -2215,29 +2246,137 @@ function weatherCacheSet(key, payload) {
   weatherCache.set(key, { at: Date.now(), payload });
 }
 
-async function fetchJsonWithTimeout(url) {
+/**
+ * 拿缓存里的旧数据（已过期但还没到 WEATHER_STALE_MAX_MS）。
+ * 上游失败时用它顶上，前端仍显示上一次成功的城市/温度/图标。
+ */
+function weatherCacheGetStale(key) {
+  const hit = weatherCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > WEATHER_STALE_MAX_MS) return null;
+  return hit.payload;
+}
+
+/* ---------------- 地理编码缓存：进程内 + 磁盘双层 ---------------- */
+
+function geoCacheGet(key) {
+  const hit = geoCache.get(key);
+  if (!hit) return null;
+  const ttl = hit.place ? GEO_CACHE_TTL_MS : GEO_MISS_TTL_MS;
+  if (Date.now() - hit.at > ttl) {
+    geoCache.delete(key);
+    return null;
+  }
+  return hit;
+}
+
+function geoCacheSet(key, place) {
+  if (geoCache.size >= GEO_CACHE_MAX) {
+    const oldest = geoCache.keys().next();
+    if (!oldest.done) geoCache.delete(oldest.value);
+  }
+  geoCache.set(key, { at: Date.now(), place: place || null });
+  scheduleGeoCacheFlush();
+}
+
+/** 落盘节流：地理编码结果很少变化，攒够 2 秒再写一次即可。 */
+function scheduleGeoCacheFlush() {
+  if (geoCacheWriteTimer) return;
+  geoCacheWriteTimer = setTimeout(() => {
+    geoCacheWriteTimer = null;
+    flushGeoCache();
+  }, 2000);
+  if (typeof geoCacheWriteTimer.unref === 'function') geoCacheWriteTimer.unref();
+}
+
+async function flushGeoCache() {
+  if (geoCacheWriting) return;
+  geoCacheWriting = true;
+  try {
+    const entries = {};
+    geoCache.forEach((hit, key) => {
+      if (!hit.place) return; // 只落盘找到的坐标，找不到的结论不持久化
+      entries[key] = hit.place;
+    });
+    await fsp.writeFile(GEO_CACHE_FILE, JSON.stringify({ v: 1, entries }), 'utf8');
+  } catch (err) {
+    log(`写入天气地理缓存失败：${err.message}`);
+  } finally {
+    geoCacheWriting = false;
+  }
+}
+
+/** 启动时装载上次落盘的地理编码结果；文件缺失或损坏都不影响启动。 */
+async function loadGeoCacheFile() {
+  try {
+    const raw = await fsp.readFile(GEO_CACHE_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    const entries = parsed && isPlainObject(parsed.entries) ? parsed.entries : null;
+    if (!entries) return;
+    const now = Date.now();
+    Object.keys(entries).forEach((key) => {
+      const place = entries[key];
+      if (!isPlainObject(place) || !Number.isFinite(Number(place.latitude))) return;
+      geoCache.set(key, { at: now, place });
+    });
+    log(`已装载 ${geoCache.size} 条天气城市坐标缓存`);
+  } catch (err) {
+    if (err && err.code !== 'ENOENT') log(`读取天气地理缓存失败：${err.message}`);
+  }
+}
+
+async function fetchJsonWithTimeout(url, timeoutMs) {
   const response = await fetch(url, {
     method: 'GET',
     headers: { 'User-Agent': BILI_UA, Accept: 'application/json' },
-    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    signal: AbortSignal.timeout(timeoutMs || UPSTREAM_TIMEOUT_MS)
   });
   if (!response.ok) throw new Error(`上游返回 HTTP ${response.status}`);
   return response.json();
 }
 
-async function buildWeather(city) {
+/**
+ * 查城市坐标，命中缓存直接返回。
+ * 未命中时用较短超时重试 GEO_ATTEMPTS 次：首次 TLS 握手偶发卡住十几秒，
+ * 与其等一个 12s 的超时，不如掐断重试一次（第二次通常只剩几百毫秒）。
+ */
+async function resolvePlace(city, key) {
+  const cached = geoCacheGet(key);
+  if (cached) return cached.place;
+
   const geoUrl =
     'https://geocoding-api.open-meteo.com/v1/search?count=1&language=zh&format=json&name=' +
     encodeURIComponent(city);
 
-  let geo;
+  let lastError = null;
+  for (let attempt = 0; attempt < GEO_ATTEMPTS; attempt += 1) {
+    try {
+      const geo = await fetchJsonWithTimeout(geoUrl, GEO_TIMEOUT_MS);
+      const place = geo && Array.isArray(geo.results) ? geo.results[0] : null;
+      geoCacheSet(key, place || null);
+      return place;
+    } catch (err) {
+      lastError = err;
+      if (attempt < GEO_ATTEMPTS - 1) await delay(300 * (attempt + 1));
+    }
+  }
+  throw lastError || new Error('城市查询失败');
+}
+
+/** 组装对外 error 文案：区分「查不到城市」（配置问题）与「上游抖动」（网络问题）。 */
+function weatherGeoError(city, err) {
+  const reason = err && err.name === 'TimeoutError' ? '上游超时' : (err && err.message) || '网络异常';
+  return `查询城市「${city}」失败：${reason}`;
+}
+
+async function buildWeather(city, key) {
+  let place;
   try {
-    geo = await fetchJsonWithTimeout(geoUrl);
+    place = await resolvePlace(city, key);
   } catch (err) {
-    return { ok: false, error: `查询城市失败：${err.message}` };
+    return { ok: false, error: weatherGeoError(city, err) };
   }
 
-  const place = geo && Array.isArray(geo.results) ? geo.results[0] : null;
   if (!place) {
     return { ok: false, error: `找不到城市「${city}」，换个写法试试（如 北京 / Shanghai）` };
   }
@@ -2253,7 +2392,13 @@ async function buildWeather(city) {
 
   let forecast;
   try {
-    forecast = await fetchJsonWithTimeout(forecastUrl);
+    // 预报接口也偶发慢握手：8s 超时先掐断重试一次，比干等 12s 更稳
+    try {
+      forecast = await fetchJsonWithTimeout(forecastUrl, 8000);
+    } catch (firstErr) {
+      await delay(300);
+      forecast = await fetchJsonWithTimeout(forecastUrl, 8000);
+    }
   } catch (err) {
     return { ok: false, error: `获取天气失败：${err.message}` };
   }
@@ -2334,8 +2479,36 @@ async function handleWeather(req, res, query) {
     }
   }
 
-  const payload = await buildWeather(raw);
-  if (payload.ok) weatherCacheSet(key, payload);
+  // 同一城市的并发请求（首屏 load + 手动刷新 + 另一台设备）合并成一次上游往返，
+  // 谁都不必再排队等第二趟慢握手。
+  let task = weatherInflight.get(key);
+  if (!task) {
+    task = buildWeather(raw, key)
+      .then((payload) => {
+        if (payload.ok) weatherCacheSet(key, payload);
+        return payload;
+      })
+      .finally(() => {
+        weatherInflight.delete(key);
+      });
+    weatherInflight.set(key, task);
+  }
+
+  const payload = await task;
+  if (payload.ok) {
+    sendJson(res, 200, Object.assign({ cached: false }, payload));
+    return;
+  }
+
+  // 上游抖了：还有未过兜底期的旧数据就照常返回（标记 stale），
+  // 让前端头部继续显示上次成功的城市 / 图标 / 温度，而不是整块变成失败文案。
+  const stale = weatherCacheGetStale(key);
+  if (stale) {
+    log(`天气上游失败，回退旧数据：city=${raw} reason=${payload.error}`);
+    sendJson(res, 200, Object.assign({}, stale, { cached: true, stale: true, staleReason: payload.error }));
+    return;
+  }
+
   sendJson(res, 200, Object.assign({ cached: false }, payload));
 }
 
@@ -3631,6 +3804,7 @@ async function main() {
 
   await fsp.mkdir(DATA_DIR, { recursive: true });
   await loadConfigFile();
+  await loadGeoCacheFile();
 
   const server = http.createServer((req, res) => {
     handleRequest(req, res).catch((err) => {

@@ -1,6 +1,6 @@
 # AGENTS.md — 后续 AI 维护交接
 
-接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 13588 行）。
+接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 13804 行）。
 
 ---
 
@@ -20,8 +20,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `server.js`（3690 行） | 全部后端：静态托管 + 配置读写 + 6 类外部数据代理 + 书签落盘 |
-| `static/index.html`（13588 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表 / 24 列网格 / 设置抽屉 |
+| `server.js`（3864 行） | 全部后端：静态托管 + 配置读写 + 6 类外部数据代理 + 书签落盘 |
+| `static/index.html`（13804 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表 / 24 列网格 / 设置抽屉 |
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
 | `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`） |
 | `chrome-bookmark-bridge/` | MV3 扩展：`manifest.json`（覆写新标签页 + 注入 content script）、`background.js`（`chrome.bookmarks` 监听→广播）、`content.js`（postMessage 桥）、`newtab.html`/`newtab.js`（iframe 承载起始页、多地址探测） |
@@ -30,33 +30,43 @@
 ### 2.2 `server.js` 区块地图
 
 ```
-1–37      头部注释、require、路径常量（DATA_DIR/CONFIG_FILE/BACKUP_DIR/BOOKMARKS_FILE）
-39–143    CONFIG_VERSION=4 与 DEFAULT_CONFIG；144–199 日志与工具：log、isPlainObject、
-          isHttpUrl、maskCookie、hasSessData；200–266 命令行 parseArgs（默认 0.0.0.0:8090）
+1–37      头部注释、require、路径常量（DATA_DIR 28 / CONFIG_FILE 29 / BACKUP_DIR 31 / BOOKMARKS_FILE 35）
+39–143    CONFIG_VERSION=4（46）与 DEFAULT_CONFIG（49）；144–198 日志与工具：pad2 148、log 157、isPlainObject 161、
+          isHttpUrl 165、maskCookie 182、hasSessData 196；200–265 命令行 parseArgs 221（默认 0.0.0.0:8090）
 267–1063  配置校验与规范化（改 schema 必看）：validateGlobal 271、validateSettings 299、validateCountdown 437、
           snapWidth 501、clampCols 516、clampRows 522、migrateLegacyConfig 534、validateQuickLinkItem 621、
           validateQuickLinks 669、validateCalendar 751、validateTodos 807、validateWidgets 849、
           normalizeConfig 986、publicConfig 1040（下发前掩码 Cookie）、restoreMaskedCookie 1053
-1064–1354 原子存储与落盘：stableStringify 1072、listConfigBackups 1082、pruneConfigBackups 1096（保留 5 份）、
-          snapshotConfig 1116、archiveConfigIfChanged 1151、handleConfigUndo 1177、writeChain 串行队列 1248、
-          writeConfigAtomic 1256（临时文件+fsync+rename）、recoverBrokenConfig 1291、loadConfigFile 1305
-1355–1414 HTTP 工具：sendJson 1359、sendText 1369、readBody 1379（上限 4 MB）
-1415–1715 B 站直播代理：normalizeBiliLiveTime 1472（真实开播时间解析）、normalizeBiliLiveItem 1486、
+1064–1243 v10 配置历史快照：stableStringify 1072、listConfigBackups 1082、pruneConfigBackups 1096（保留 5 份）、
+          snapshotConfig 1116、archiveConfigIfChanged 1151、handleConfigUndo 1177
+1244–1354 配置文件读写（原子写入 + 串行队列）：writeChain 1248、writeConfigAtomic 1256（临时文件+fsync+rename）、
+          recoverBrokenConfig 1291、loadConfigFile 1305
+1355–1414 HTTP 工具：sendJson 1359、readBody 1379（上限 4 MB）
+1415–1715 外部请求：B 站直播代理：BILI_UA 1421、UPSTREAM_TIMEOUT_MS 1423、
+          normalizeBiliLiveTime 1472（真实开播时间解析）、normalizeBiliLiveItem 1486、
           extractBiliLiveList 1516、fetchBiliLive 1530、handleBiliLive 1585、handleBiliAvatar 1642
 1716–2154 网站图标：内存+磁盘双层缓存 1738–1824（TTL 7 天）、isPrivateHost 1918、faviconResolve 2014、
           faviconFor 2058、handleFavicon 2113
-2155–2450 天气与通用穿墙代理：buildWeather 2228（Open-Meteo 免 Key，缓存 30 min）、handleWeather 2316、
-          handleProxy 2342（POST 任意 URL → {ok,status,contentType,data}）
-2451–2677 网页嵌入代理：EMBED_STRIP_HEADERS 2463、decompressBody 2492、decodeBodyText 2516、
-          injectEmbedBase 2550、handleEmbed 2603（供 custom_embed 卡片用）
-2678–2888 RSS/Atom 聚合：parseFeedXml 2768（原生正则）、rssCache 2800/2810（15 min，≤50 条）、handleRss 2818
-2889–3127 随机壁纸：isPrivateHost 2897（**与 1918 同名不同实现，勿合并**）、fetchBingWallpapers 2914、
-          handleWallpaperRandom 2955、handleWallpaperImage 3059
-3128–3314 书签桥接：sanitizeBookmarkTree 3148（≤8000 节点、深度 ≤16）、normalizeBookmarksPayload 3193、
-          load/saveBookmarksCache 3218/3232、handleBookmarks 3257（GET 读、POST 收推送）
-3315–3624 路由层：handleGetConfig 3319、handlePostConfig 3329（校验→快照→原子写）、serveStatic 3434、
-          handleRequest 3474（路径→处理函数分发表）
-3625–3690 启动：main 3629、监听、SIGINT/SIGTERM 优雅关闭、uncaught 兜底
+2155–2623 天气与通用穿墙代理：WEATHER_TTL_MS 2159、weatherCache 2165、weatherInflight 2168、
+          GEO_CACHE_TTL_MS 2174 / GEO_CACHE_FILE 2176（data/weather-geo-cache.json）、GEO_TIMEOUT_MS 2181
+          （5 s × 3 次重试，替代单次 12 s）、geoCache 2186、weatherCacheGet 2231、weatherCacheSet 2241、
+          weatherCacheGetStale 2253（24 h 兜底旧数据）、geoCacheGet 2262 / geoCacheSet 2273、flushGeoCache 2291、
+          loadGeoCacheFile 2310、fetchJsonWithTimeout 2328、resolvePlace 2343、weatherGeoError 2367、
+          buildWeather 2372（Open-Meteo 免 Key，缓存 30 min，预报 8 s × 2 次重试）、
+          handleWeather 2461（同城并发合并，上游失败回退旧数据并打 stale:true）、
+          handleProxy 2515（POST 任意 URL → {ok,status,contentType,data}）
+2624–2850 网页嵌入代理：EMBED_STRIP_HEADERS 2636、decompressBody 2665、decodeBodyText 2689、
+          injectEmbedBase 2723、handleEmbed 2776（供 custom_embed 卡片用）
+2851–3061 RSS/Atom 聚合：rssCache 2858（15 min，≤50 条）、parseFeedXml 2941（原生正则）、
+          rssCacheGet 2973 / rssCacheSet 2983、handleRss 2991
+3062–3300 随机壁纸：isPrivateHost 3070（**与 1918 同名不同实现，勿合并**）、fetchBingWallpapers 3087、
+          handleWallpaperRandom 3128、handleWallpaperImage 3232
+3301–3487 书签桥接：sanitizeBookmarkUrl 3306、sanitizeBookmarkTree 3321（≤8000 节点、深度 ≤16）、
+          normalizeBookmarksPayload 3366、loadBookmarksCache 3391 / saveBookmarksCache 3405、
+          handleBookmarks 3430（GET 读、POST 收推送）
+3488–3797 路由层：handleGetConfig 3492、handlePostConfig 3502（校验→快照→原子写）、serveStatic 3607、
+          handleRequest 3647（路径→处理函数分发表）
+3798–3864 启动：main 3802、监听、SIGINT/SIGTERM 优雅关闭、uncaught 兜底
 ```
 
 **本项目没有"消息推送网关"，也没有 `data/messages.json`**；唯一外部推送接收端是 `POST /api/bookmarks`。
@@ -64,44 +74,47 @@
 ### 2.3 `static/index.html` 区块地图
 
 ```
-1–7         head 元信息
-8–3041      <style>：设计令牌 9（:root 9 / 暗色 38 / 毛玻璃 backdrop-filter 190）、展示态-编辑态隔离 361、
-            组件样式（rss 1113、world_clock 1153、universal 1211、快捷链接拖拽 1395）、
-            双栏书签浮层样式 1681、截断角标 .fit-more 2427、cqh 密度切换 2473、@container card 2552、
-            四档密度 xs 2614 / sm 2738 / md 2807 / lg 2818、v17 直播弹性模板 2891
-3042–3157   内联脚本①：首屏快照零闪烁（readCache 3053、proxyUrl 3115）
-3159–3349   body DOM：<main id="grid"> 3200、书签浮层 #bmScrim 3278、设置抽屉 #drawer 3311
-3351–13588  主脚本
-  3354–4111   常量与工具：el 3439、首屏快照 3446–3574、attachListFitter 3591（真双向高度自适应截断器）；
-              v15 局部静默轮询调度器 3840–4111（SILENT_REFRESH_DEFAULTS 3854、门面 silentRefresh 3902）
-  4113–4444   时间工具、前端 normalizeConfig 4186（与服务端同口径）、全局状态 state 4344
-  4445–5116   组件注册表 registerWidget 4461、defaultWidget 4475；search 4628、countdown 4839
-  5117–5659   calendar：日程存取 5157、悬浮预览 5184、编辑浮层 5238、按内高切月/周 5384
-  5660–6365   bilibili_live：parseBiliTime 5667、resolveLiveStart 5697、fmtLiveDuration 5714、
-              v17 连续网格求解器 5732–5912（liveCellScore 5773、solveLiveGrid 5802）、
-              实例状态 5913–6365（applyLiveGrid 5961、refreshLayout 5998、renderList 6063、
-              load 6196、paintInfo 6305）
-  6366–7280   custom_embed 6366（pickByPath 6369、renderIframe 6444）、rss_feed 6752（load 6855）、
-              world_clock 6999（zoneOffsetMinutes 7019、fmtZoneTime 7049、tick 7154）
-  7281–8064   universal_http：数据读取模式 7480、动作触发模式 7515、runAction 7539、
-              renderDataResult 7608、render 7665、editor 7780+
-  8065–9052   quick_links：图标 8068–8146、文件夹浮层 8224–8360、v12 编辑态拖拽增删 8361–9052
-  9053–9686   todo_memo 9053（renderList 9092、addTodo 9143、relayout 9216）、
-              weather 9315（applyHeightTier 9393、render 9445、load 9540）
-  9687–9926   外观：主题/标题/壁纸/主色调（resolvedTheme 9691、applyPalette 9760、
-              extractPalette 9798、applyWallpaper 9850）
-  9927–10870  网格与卡片：GRID_COLUMNS=24 与 GRID_ROW_PX=24 见 9937、内容缩放 9963–10086、
-              密度四档 ResizeObserver 10087–10295、拖拽缩放吸附 10296–10455、
-              编辑态自由拖拽与碰撞避让 10456–10870（nearestFreeSlot 10591、findFreeSlot 10648、
-              ensureWidgetCoords 10671、renderAll 10777）
-  10871–10994 保存：validateClientConfig 10875、scheduleSave 10926、flushSave 10932（防抖 POST）
-  10995–12561 设置抽屉与模态框：undoConfig 11003、renderGlobalForm 11056、buildWidgetEditor 11469、
-              卡片滚动链 11746、浮层滚动锁 11799、编辑模式 11868、
-              单卡参数设置模态框 11916、全局与壁纸设置模态框 11936、添加组件模态框 12313
-  12562–13539 事件绑定与书签浮层：focusSearchWidget 12570、bmState 12612、bmResolveFolder 12657、
-              bmLinkCard 12781、bmTreeRow 12922、bmHandleKey 13078、renderBookmarksPanel 13133、
-              applyBookmarkTree 13232、loadBookmarksFromServer 13262、bindBookmarkBridge 13314
-  13541–13588 init()：两阶段启动（先 localStorage 快照零等待出画面，再后台静默校准）
+1–7         head 元信息（8 起为 <style>）
+8–3044      <style>：设计令牌 9（:root 9 / 暗色 38 / 毛玻璃 backdrop-filter 190）、展示态-编辑态隔离 363、
+            组件样式（rss 1116、world_clock 1156、universal_http 1214、快捷链接拖拽 1398）、
+            双栏书签浮层样式 1684、截断角标 .fit-more 2428、cqh 密度切换 2474、@container card 2553、
+            四档密度 xs 2617 / sm 2741 / md 2810 / lg 2821、v17 直播弹性模板 2894
+3045–3160   内联脚本①：首屏快照零闪烁（readCache 3056、proxyUrl 3118）
+3162–3352   body DOM：<main id="grid"> 3203、书签浮层 #bmScrim 3281、设置抽屉 #drawer 3314、#toast 3352
+3354–13803  主脚本
+  3357–4344   常量与工具：el 3442、首屏快照 3449–3574、attachListFitter 3594（真双向高度自适应截断器）；
+              v15 局部静默轮询调度器 3843–4115（SILENT_REFRESH_DEFAULTS 3857、门面 silentRefresh 3905）；
+              fmtDateTime 4117、前端 normalizeConfig 4190（与服务端同口径）
+  4346–4447   全局状态 state 4350
+  4449–4630   组件注册表 registerWidget 4465、widgetLabel 4474、defaultWidget 4479
+  4632–4841   search 4634
+  4843–5120   countdown 4845（tick 4947）
+  5121–5662   calendar 5123：renderMonthGrid 5494、renderMonth 5515、tick 5538、editor 5609
+  5664–6412   bilibili_live 5892：parseBiliTime 5689、resolveLiveStart 5719、fmtLiveDuration 5736、
+              v17 连续网格求解器 5754–5824（liveCellScore 5795、solveLiveGrid 5824）、
+              实例状态 applyLiveGrid 5985、refreshLayout 6022、renderList 6095、editor 6349、paintInfo 6353
+  6414–6832   custom_embed：pickByPath 6417、registerWidget 6449（renderIframe 6494）
+  6834–7111   rss_feed 6852（load 6962）
+  7113–7393   world_clock 7205（zoneOffsetMinutes 7133、fmtZoneTime 7163、tick 7268、editor 7309）
+  7395–8223   universal_http 7467：runAction 7694、renderDataResult 7763、render 7822、editor 7879
+  8225–9211   quick_links：quickLinkIcon 8228、quickLinkIconNode 8302、文件夹浮层 8384、
+              registerWidget 8477（render 8806、editor 8944）
+  9213–9473   todo_memo 9215（renderList 9252、addTodo 9303、relayout 9376）
+  9475–9900   weather 9477（weatherSig 9549、applyHeightTier 9581、render 9646、load 9743）
+  9902–10140  外观：主题/标题/壁纸/主色调（resolvedTheme 9906、applyWallpaperVars 9948、
+              applyPalette 9975、extractPalette 10013、applyWallpaper 10065）
+  10142–11084 网格与卡片：GRID_COLUMNS=24 10152 与 GRID_ROW_PX=24 10153、内容缩放 10178–10300、
+              密度四档 ResizeObserver 10302–10509、拖拽缩放吸附 10511–10669（measureGridMetrics 10514）、
+              编辑态自由拖拽与碰撞避让 10671–11084（nearestFreeSlot 10806、findFreeSlot 10863、
+              ensureWidgetCoords 10886、renderAll 10992）
+  11086–11208 保存：validateClientConfig 11090、scheduleSave 11141、flushSave 11147（防抖 POST）
+  11210–12775 设置抽屉与模态框：undoConfig 11218、renderGlobalForm 11271、buildWidgetEditor 11684、
+              卡片滚动链 11961、浮层滚动锁 12014、openDrawer 12068、编辑模式 12083、
+              单卡参数设置模态框 12131、全局与壁纸设置模态框 12151、添加组件模态框 12528
+  12777–13803 事件绑定与启动：focusSearchWidget 12785、bmState 12827、bmResolveFolder 12872、
+              bmIsSafeUrl 12891、bmLinkCard 12996、bmTreeRow 13137、bmHandleKey 13293、
+              renderBookmarksPanel 13348、applyBookmarkTree 13447、loadBookmarksFromServer 13477、
+              bindBookmarkBridge 13529、init() 13756（两阶段启动：先 localStorage 快照零等待出画面，再后台静默校准）
 ```
 
 行号会随迭代漂移：**改动跨越上述边界时请同步更新本节**。
@@ -132,7 +145,7 @@
 2. 严禁把真实 Cookie / SESSDATA / 内网地址 / 书签内容写进代码、注释、测试或提交说明；示例用 `<masked>` 占位。
 3. 既有安全校验**不得删除或放宽**：
    - `isHttpUrl` / `sanitizeBookmarkUrl` / `bmIsSafeUrl`：只放行 `http(s)`，拒 `javascript:`、`data:`；
-   - 两处 `isPrivateHost`（1918、2897）：挡 localhost、127/10/192.168/172.16-31/169.254/`::1`/`fc00::`，防代理沦为内网探测器；
+   - 两处 `isPrivateHost`（1918、3070）：挡 localhost、127/10/192.168/172.16-31/169.254/`::1`/`fc00::`，防代理沦为内网探测器；
    - `EMBED_STRIP_HEADERS`：转发前必须剥掉 `x-frame-options` / `content-security-policy*` / `set-cookie` 等；
    - `readBody` 的 `MAX_BODY_BYTES`（4 MB）与各代理 `*_MAX_BYTES` 上限。
    - 外部资源一律经后端代理，前端不直连，保持单一可审计出口。
