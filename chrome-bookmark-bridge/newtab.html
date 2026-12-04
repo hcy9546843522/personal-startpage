@@ -66,39 +66,6 @@
   .veil-btn:hover { background: rgba(96, 165, 250, .24); }
   .veil-btn.is-ghost { background: transparent; }
 
-  /* 地址设置面板：默认隐藏，只有点「切换地址」才浮出 */
-  #panel {
-    position: fixed;
-    z-index: 3;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(460px, calc(100vw - 40px));
-    padding: 20px 22px;
-    border-radius: 14px;
-    border: 1px solid rgba(255, 255, 255, .12);
-    background: #141922;
-    color: #e8ecf3;
-    box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .8);
-    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-  }
-  #panel[hidden] { display: none; }
-  #panel h2 { margin: 0 0 4px; font-size: 15px; }
-  #panel p { margin: 0 0 14px; color: #94a1b5; font-size: 13px; }
-  #panel input {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 9px 12px;
-    border-radius: 9px;
-    border: 1px solid rgba(255, 255, 255, .14);
-    background: rgba(255, 255, 255, .05);
-    color: #e8ecf3;
-    font: inherit;
-  }
-  #panel input:focus { outline: 2px solid rgba(96, 165, 250, .5); outline-offset: 1px; }
-  .panel-tips { margin: 10px 0 16px; font-size: 12px; color: #6d7a8d; }
-  .panel-tips code { color: #94a1b5; }
-  .panel-row { display: flex; gap: 10px; justify-content: flex-end; }
 </style>
 </head>
 <body>
@@ -111,23 +78,13 @@
     <p id="veilDetail"></p>
     <div class="veil-actions" id="veilActions" hidden>
       <button type="button" class="veil-btn" id="btnRetry">重试</button>
-      <button type="button" class="veil-btn is-ghost" id="btnChange">切换地址</button>
+      <button type="button" class="veil-btn is-ghost" id="btnOptions">打开设置</button>
     </div>
   </div>
 </div>
 
-<div id="panel" hidden>
-  <h2>起始页地址</h2>
-  <p>新标签页会全屏嵌入这个地址。</p>
-  <input type="text" id="addrInput" spellcheck="false" autocomplete="off" placeholder="http://192.168.10.50:8090/">
-  <p class="panel-tips">留空表示自动探测：<code>192.168.10.50:8090</code> → <code>127.0.0.1:8090</code> → <code>localhost:8090</code></p>
-  <div class="panel-row">
-    <button type="button" class="veil-btn is-ghost" id="btnCancel">取消</button>
-    <button type="button" class="veil-btn" id="btnSave">保存并打开</button>
-  </div>
-</div>
-
-<!-- MV3 扩展页面的 CSP 禁止内联脚本，逻辑一律放在外部文件 -->
+<!-- 地址设置不再挂在加载遮罩上（那零点几秒根本点不到），
+     统一进扩展的常驻设置页：chrome://extensions → 详情 → 扩展选项。 -->
 <script src="newtab.js"></script>
 </body>
 </html>

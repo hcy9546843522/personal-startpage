@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>起始页书签桥接 · 设置</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --text: #1b2130;
+    --muted: #667085;
+    --border: rgba(16, 24, 40, .12);
+    --border-strong: rgba(16, 24, 40, .2);
+    --accent: #3b6cf6;
+    --accent-text: #ffffff;
+    --danger: #d92d20;
+    --ok: #12805c;
+    --row: rgba(16, 24, 40, .03);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e121b;
+      --surface: #151b26;
+      --text: #e8ecf3;
+      --muted: #94a1b5;
+      --border: rgba(255, 255, 255, .12);
+      --border-strong: rgba(255, 255, 255, .22);
+      --accent: #60a5fa;
+      --accent-text: #0b1220;
+      --danger: #f97066;
+      --ok: #3ddc97;
+      --row: rgba(255, 255, 255, .04);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 20px 56px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  .sub { margin: 0 0 24px; color: var(--muted); font-size: 13px; }
+  section {
+    margin-bottom: 18px;
+    padding: 18px 18px 16px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+  h2 { margin: 0 0 4px; font-size: 14.5px; }
+  .hint { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; }
+  label { display: block; margin-bottom: 6px; font-size: 12.5px; color: var(--muted); }
+  input[type="text"], textarea {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--row);
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  textarea { min-height: 104px; resize: vertical; line-height: 1.9; }
+  input[type="text"]:focus, textarea:focus {
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline-offset: 1px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row.spread { justify-content: space-between; }
+  button {
+    appearance: none;
+    padding: 8px 15px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-weight: 600;
+  }
+  button.primary:hover { filter: brightness(1.06); }
+  button.link {
+    padding: 4px 2px;
+    border: 0;
+    color: var(--accent);
+    background: none;
+  }
+  .field + .field { margin-top: 12px; }
+  .status {
+    margin-top: 12px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--row);
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: pre-line;
+  }
+  .status.is-ok { color: var(--ok); }
+  .status.is-error { color: var(--danger); }
+  .kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    font-size: 11.5px;
+  }
+  .save-row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  code { font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>起始页书签桥接</h1>
+  <p class="sub">新标签页会全屏嵌入下面这个地址，并把你 Chrome 里的书签实时推给起始页。设置随时可在这里修改，不再受加载那零点几秒限制。</p>
+
+  <section>
+    <h2>起始页地址</h2>
+    <p class="hint">留空表示自动探测（按下方「备用地址」顺序逐个尝试）。填了就优先使用这个地址。</p>
+    <div class="field">
+      <label for="addr">主地址</label>
+      <input type="text" id="addr" spellcheck="false" autocomplete="off" placeholder="http://192.168.10.50:8090/">
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="link" id="btnFillCurrent">填入当前正在使用的地址</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>备用地址</h2>
+    <p class="hint">一行一个，自动探测按从上到下的顺序串行尝试。留空则使用内置默认：<code>192.168.10.50</code> → <code>127.0.0.1</code> → <code>localhost</code>（端口 8090）。</p>
+    <div class="field">
+      <label for="candidates">候选地址列表</label>
+      <textarea id="candidates" spellcheck="false" placeholder="http://192.168.10.50:8090/&#10;http://127.0.0.1:8090/"></textarea>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" class="link" id="btnResetCandidates">恢复内置默认</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>连接</h2>
+    <p class="hint">保存后可以立刻探测一次，确认地址真的能打开再关掉这个页面。</p>
+    <div class="row">
+      <button type="button" id="btnProbe">探测并打开起始页</button>
+      <button type="button" id="btnOpenNewtab">打开新标签页</button>
+    </div>
+    <div class="status" id="status">尚未探测。</div>
+    <p class="hint" style="margin-top:14px">
+      权限说明：扩展会申请「读取所有网站的数据」，仅用于两件事——探测你填写的地址是否可达，以及在起始页上注入书签桥接脚本。
+      其余网页不会收到任何书签数据。
+    </p>
+  </section>
+
+  <section>
+    <h2>书签桥接</h2>
+    <p class="hint">扩展把 Chrome 书签推给起始页，起始页再缓存到自己的后端（<code>POST /api/bookmarks</code>）。改过地址后如果书签不刷新，把新标签页关掉重开一次即可。</p>
+    <div class="status" id="bridge">正在检查…</div>
+  </section>
+
+  <div class="save-row">
+    <button type="button" id="btnCancel">还原</button>
+    <button type="button" class="primary" id="btnSave">保存设置</button>
+  </div>
+</div>
+<script src="options.js"></script>
+</body>
+</html>
