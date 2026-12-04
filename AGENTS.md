@@ -76,46 +76,46 @@
 
 ```
 1–7         head 元信息（8 起为 <style>）
-8–3129      <style>：设计令牌 9（:root 9 / 暗色 42 / 毛玻璃 backdrop-filter 215）、展示态-编辑态隔离 283、
+8–3133      <style>：设计令牌 9（:root 9 / 暗色 42 / 毛玻璃 backdrop-filter 215）、展示态-编辑态隔离 283、
             组件样式（rss 1169、world_clock 1209、universal_http 1267、快捷链接原位拖拽 1451）、
-            双栏书签浮层样式 1763、截断角标 .fit-more 2516、cqh 高度密度 2559、@container card 764 起、
-            四档密度 xs 2702 / sm 2826 / md 2895 / lg 2906、v17 直播弹性模板 2979、v19 框选样式 354
-3130–3297   内联脚本①：首屏快照零闪烁（readCache 3141、proxyUrl 3203）
-3299–3489   body DOM：<main class="grid" id="grid"> 3340、书签浮层 #bmScrim 3418、设置抽屉 #drawer 3451、#toast 3489
-3491–14611  主脚本
-  3494–4486   常量与工具：el 3579、首屏快照 3586–3714、attachListFitter 3731（真双向高度自适应截断器）；
-              v15 局部静默轮询调度器 3980–4487（SILENT_REFRESH_DEFAULTS 3994、门面 silentRefresh 4042）；
-              fmtDateTime 4254、前端 normalizeConfig 4327（与服务端同口径）
-  4488–4591   全局状态 state 4492
-  4593–4774   组件注册表 registerWidget 4609、widgetLabel 4618、defaultWidget 4623
-  4776–4985   search 4778
-  4987–5333   countdown 4989（tick 5108；v19 正计时方向判断同段）
-  5334–5875   calendar 5336：renderMonthGrid 5707、renderMonth 5728、tick 5751、editor 5822
-  5877–6625   bilibili_live 6105：parseBiliTime 5902、resolveLiveStart 5932、fmtLiveDuration 5949、
-              v17 连续网格求解器 5967–6056（liveCellScore 6008、solveLiveGrid 6037）、
-              实例状态 applyLiveGrid 6198、refreshLayout 6235、renderList 6308、editor 6562、paintInfo 6566
-  6627–7045   custom_embed：pickByPath 6630、registerWidget 6662（renderIframe 6707）
-  7047–7324   rss_feed 7065（load 7175）
-  7326–7606   world_clock 7418（zoneOffsetMinutes 7346、fmtZoneTime 7376、tick 7481、editor 7522）
-  7608–8436   universal_http 7680：runAction 7907、renderDataResult 7976、render 8035、editor 8092
-  8438–9541   quick_links：quickLinkIcon 8441、quickLinkIconNode 8515、文件夹浮层 8687、
-              registerWidget 8886（render 9215、editor 9356）
-  9543–9803   todo_memo 9545（renderList 9582、addTodo 9633、relayout 9706）
-  9805–10290  weather 9840（weatherSig 9912、applyHeightTier 9944、render 10009、load 10120）
-  10292–10617 外观：主题/标题/壁纸/主色调（resolvedTheme 10296、applyWallpaperVars 10348、
-              applyPalette 10402、extractPalette 10490、applyWallpaper 10542）
-  10619–11875 网格与卡片：GRID_COLUMNS=24 10629 与 GRID_ROW_PX=24 10630、内容缩放 10655–10777、
-              密度四档 ResizeObserver 10784–11003、拖拽缩放吸附 11005–11163（measureGridMetrics 11008）、
-              编辑态自由拖拽与碰撞避让 11165–11875（v19 框选与整组移动 11294 起，nearestFreeSlot 11597、
-              findFreeSlot 11654、ensureWidgetCoords 11677、renderAll 11783）
-  11877–11999 保存：validateClientConfig 11881、scheduleSave 11932、flushSave 11938（防抖 POST）
-  12001–13570 设置抽屉与模态框：undoConfig 12009、renderGlobalForm 12062、buildWidgetEditor 12475、
-              卡片滚动链 12752、浮层滚动锁 12805、openDrawer 12859、setEditing 12877、
-              单卡参数设置模态框 12928、全局与壁纸设置模态框 12946、添加组件模态框 13323
-  13572–14611 事件绑定与启动：focusSearchWidget 13580、bmState 13622、bmResolveFolder 13667、
-              bmIsSafeUrl 13686、bmLinkCard 13791、bmTreeRow 13932、bmHandleKey 14088、
-              renderBookmarksPanel 14143、applyBookmarkTree 14242、loadBookmarksFromServer 14272、
-              bindBookmarkBridge 14324、init() 14564（两阶段启动：先 localStorage 快照零等待出画面，再后台静默校准）
+            双栏书签浮层样式 1767、截断角标 .fit-more 2520、cqh 高度密度 2563、@container card 764 起、
+            四档密度 xs 2706 / sm 2830 / md 2899 / lg 2910、v17 直播弹性模板 2983、v19 框选样式 354
+3134–3301   内联脚本①：首屏快照零闪烁（readCache 3145、proxyUrl 3207）
+3303–3493   body DOM：<main class="grid" id="grid"> 3344、书签浮层 #bmScrim 3422、设置抽屉 #drawer 3455、#toast 3493
+3495–14713  主脚本
+  3498–4490   常量与工具：el 3583、首屏快照 3590–3718、attachListFitter 3735（真双向高度自适应截断器）；
+              v15 局部静默轮询调度器 3984–4491（SILENT_REFRESH_DEFAULTS 3998、门面 silentRefresh 4046）；
+              fmtDateTime 4258、前端 normalizeConfig 4331（与服务端同口径）
+  4492–4595   全局状态 state 4496
+  4597–4778   组件注册表 registerWidget 4613、widgetLabel 4622、defaultWidget 4627
+  4780–4989   search 4782
+  4991–5337   countdown 4993（tick 5112；v19 正计时方向判断同段）
+  5338–5879   calendar 5340：renderMonthGrid 5711、renderMonth 5732、tick 5755、editor 5826
+  5881–6629   bilibili_live 6109：parseBiliTime 5906、resolveLiveStart 5936、fmtLiveDuration 5953、
+              v17 连续网格求解器 5971–6060（liveCellScore 6012、solveLiveGrid 6041）、
+              实例状态 applyLiveGrid 6202、refreshLayout 6239、renderList 6312、editor 6566、paintInfo 6570
+  6631–7049   custom_embed：pickByPath 6634、registerWidget 6666（renderIframe 6711）
+  7051–7328   rss_feed 7069（load 7179）
+  7330–7610   world_clock 7422（zoneOffsetMinutes 7350、fmtZoneTime 7380、tick 7485、editor 7526）
+  7612–8440   universal_http 7684：runAction 7911、renderDataResult 7980、render 8039、editor 8096
+  8442–9643   quick_links：quickLinkIcon 8445、quickLinkIconNode 8519、文件夹浮层 8692、
+              registerWidget 8988（render 9317、editor 9458）
+  9645–9905   todo_memo 9647（renderList 9684、addTodo 9735、relayout 9808）
+  9907–10392  weather 9942（weatherSig 10014、applyHeightTier 10046、render 10111、load 10222）
+  10394–10719 外观：主题/标题/壁纸/主色调（resolvedTheme 10398、applyWallpaperVars 10450、
+              applyPalette 10504、extractPalette 10592、applyWallpaper 10644）
+  10721–11977 网格与卡片：GRID_COLUMNS=24 10731 与 GRID_ROW_PX=24 10732、内容缩放 10757–10879、
+              密度四档 ResizeObserver 10886–11105、拖拽缩放吸附 11107–11265（measureGridMetrics 11110）、
+              编辑态自由拖拽与碰撞避让 11267–11977（v19 框选与整组移动 11294 起，nearestFreeSlot 11699、
+              findFreeSlot 11756、ensureWidgetCoords 11779、renderAll 11885）
+  11979–12101 保存：validateClientConfig 11983、scheduleSave 12034、flushSave 12040（防抖 POST）
+  12103–13672 设置抽屉与模态框：undoConfig 12111、renderGlobalForm 12164、buildWidgetEditor 12577、
+              卡片滚动链 12854、浮层滚动锁 12907、openDrawer 12961、setEditing 12979、
+              单卡参数设置模态框 13030、全局与壁纸设置模态框 13048、添加组件模态框 13425
+  13674–14713 事件绑定与启动：focusSearchWidget 13682、bmState 13724、bmResolveFolder 13769、
+              bmIsSafeUrl 13788、bmLinkCard 13893、bmTreeRow 14034、bmHandleKey 14190、
+              renderBookmarksPanel 14245、applyBookmarkTree 14344、loadBookmarksFromServer 14374、
+              bindBookmarkBridge 14426、init() 14666（两阶段启动：先 localStorage 快照零等待出画面，再后台静默校准）
 ```
 
 行号会随迭代漂移：**改动跨越上述边界时请同步更新本节**。
