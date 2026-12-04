@@ -1758,7 +1758,11 @@ body.is-editing .ql-del { display: inline-flex; }
 }
 .ql-pop-foot[hidden] { display: none; }
 .ql-pop-tip { font-size: calc(11.5px * var(--content-scale, 1)); color: var(--muted); }
-body.is-editing .ql-pop-body .ql-item { cursor: pointer; }
+/* v20：编辑态浮层里的图标可直接拖拽排序，光标要给出「可拿起」的暗示 */
+body.is-editing .ql-pop-body .ql-item { cursor: grab; }
+body.is-editing .ql-pop-body .ql-item:active { cursor: grabbing; }
+/* 浮层内的删除徽章常驻显示（浮层本身只在编辑态的编辑入口里出现） */
+.ql-pop-body .ql-del { display: inline-flex; }
 
 /* --------------- 浏览器书签浮层（Chrome 扩展实时同步） --------------- */
 .bm-scrim {
@@ -8749,7 +8753,49 @@ function openQuickFolderPop(folder, owner) {
     count.textContent = children.length + ' 个网站';
   }
 
-  /** 网站条目：浏览态直接跳转，编辑态点开就地编辑表单。 */
+  /* ------------- v20：编辑态列表内拖拽排序 / 原位删除 ------------- */
+
+  /** 拖拽中的来源下标；null 表示当前没有拖拽。 */
+  let popDrag = null;
+  /** 最近一次拖拽结束的时刻：浏览器会在松手后补发 click，那一次不该切进编辑表单。 */
+  let popDragEndedAt = 0;
+
+  function clearPopMarks() {
+    Array.prototype.forEach.call(body.querySelectorAll('.ql-item'), function (node) {
+      node.classList.remove('is-drop-before', 'is-drop-after');
+    });
+  }
+
+  /** 把第 from 个子项挪到 insertBefore 位置（调用方已按左右半边换算过）。 */
+  function reorderChild(from, insertBefore) {
+    if (!children[from]) return;
+    const moved = children.splice(from, 1)[0];
+    if (!moved) return;
+    let to = insertBefore;
+    if (from < to) to -= 1;
+    to = Math.max(0, Math.min(children.length, to));
+    if (to === from) {
+      children.splice(from, 0, moved);
+      return;
+    }
+    children.splice(to, 0, moved);
+    commit();
+    rebuild(true);
+  }
+
+  /** 删除某个子网站：先确认，再从列表原地刷新（不必进单站表单）。 */
+  function removeChild(index) {
+    const child = children[index];
+    if (!child) return;
+    const label = String(child.name || '').trim() || String(child.url || '').trim() || '未命名';
+    if (!window.confirm('从文件夹「' + String(folder.name || '未命名') + '」删除「' + label + '」？')) return;
+    children.splice(index, 1);
+    commit();
+    syncHead();
+    rebuild(true);
+  }
+
+  /** 网站条目：浏览态直接跳转，编辑态点开就地编辑表单、拖动排序、右上角直接删除。 */
   function buildTile(child, index) {
     const name = String(child.name || '').trim();
     const url = String(child.url || '').trim();
@@ -8757,7 +8803,7 @@ function openQuickFolderPop(folder, owner) {
     const node = editing ? el('button', 'ql-item') : el('a', 'ql-item');
     if (editing) {
       node.type = 'button';
-      node.title = (name || '未命名') + '\n点击编辑';
+      node.title = (name || '未命名') + '\n点击编辑 · 拖动排序';
     } else if (url) {
       node.href = url;
       node.target = '_blank';
@@ -8775,8 +8821,63 @@ function openQuickFolderPop(folder, owner) {
     if (editing) {
       node.addEventListener('click', function (event) {
         event.preventDefault();
+        // 刚拖完松手会补发一次 click，别把条目切换成编辑表单（400ms 内不算点击）
+        if (Date.now() - popDragEndedAt < 400) return;
         openChildEditor(index);
       });
+
+      // ---- 拖拽排序：指针落在目标左/右半边决定插到它前面还是后面 ----
+      node.draggable = true;
+      node.addEventListener('dragstart', function (event) {
+        popDrag = index;
+        node.classList.add('is-dragging');
+        if (event.dataTransfer) {
+          event.dataTransfer.effectAllowed = 'move';
+          try { event.dataTransfer.setData('text/plain', String(index)); } catch (err) { /* 忽略 */ }
+        }
+      });
+      node.addEventListener('dragend', function () {
+        popDrag = null;
+        popDragEndedAt = Date.now();
+        node.classList.remove('is-dragging');
+        clearPopMarks();
+      });
+      node.addEventListener('dragover', function (event) {
+        if (popDrag === null || popDrag === index) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        clearPopMarks();
+        const rect = node.getBoundingClientRect();
+        const after = event.clientX > rect.left + rect.width / 2;
+        node.classList.add(after ? 'is-drop-after' : 'is-drop-before');
+      });
+      node.addEventListener('dragleave', function () {
+        node.classList.remove('is-drop-before', 'is-drop-after');
+      });
+      node.addEventListener('drop', function (event) {
+        if (popDrag === null || popDrag === index) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const from = popDrag;
+        popDrag = null;
+        const rect = node.getBoundingClientRect();
+        const after = event.clientX > rect.left + rect.width / 2;
+        clearPopMarks();
+        reorderChild(from, after ? index + 1 : index);
+      });
+
+      // 右上角删除徽章：列表里直接删，不必先进单站表单
+      const del = el('button', 'ql-del', '×');
+      del.type = 'button';
+      del.title = '删除「' + (name || url || '未命名') + '」';
+      del.setAttribute('aria-label', '删除 ' + (name || url || '未命名'));
+      del.addEventListener('pointerdown', function (event) { event.stopPropagation(); });
+      del.addEventListener('click', function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        removeChild(index);
+      });
+      node.appendChild(del);
     }
     return node;
   }
