@@ -33,6 +33,10 @@
     inset 0 1px 0 rgba(255, 255, 255, .72),
     inset 0 0 0 1px rgba(255, 255, 255, .30);
   --card-blur: 24px;
+  /* v19：壁纸遮罩的颜色与浓度解耦——浅色模式用「同色系提亮纱」而不是黑纱，
+     深色模式仍是暗色遮罩。颜色由取色结果写入，这里只给中性兜底。 */
+  --wall-veil: #ffffff;
+  --wall-veil-alpha: .32;
   --radius: 18px;
 }
 html[data-theme="dark"] {
@@ -61,6 +65,9 @@ html[data-theme="dark"] {
     inset 0 1px 0 rgba(255, 255, 255, .10),
     inset 0 0 0 1px rgba(255, 255, 255, .06);
   --card-blur: 26px;
+  /* 深色兜底：没有取色结果时用中性暗罩，而不是浅色那层白纱 */
+  --wall-veil: #0a0d12;
+  --wall-veil-alpha: .22;
   --radius: 18px;
 }
 *, *::before, *::after { box-sizing: border-box; }
@@ -100,12 +107,17 @@ body::after {
   transform: scale(1.06);
   transition: filter .25s ease, opacity .35s ease;
 }
-/* 壁纸暗色遮罩：防止高对比度图片刺眼 */
+/* 壁纸遮罩：颜色与浓度解耦。
+   浅色模式是「同色系提亮纱」（--wall-veil-rgb 由取色结果写成高亮同色），
+   把壁纸压淡到不干扰文字，同时整页仍然透着壁纸的色温；
+   深色模式仍是暗色遮罩。 */
 #bgDim {
   position: fixed;
   inset: 0;
   z-index: -2;
-  background: rgba(8, 11, 16, var(--wall-dim, .2));
+  background: color-mix(in srgb,
+    var(--wall-veil, #fff) calc(var(--wall-veil-alpha, .32) * 100%),
+    transparent);
   pointer-events: none;
   transition: background-color .25s ease;
 }
@@ -120,17 +132,29 @@ body::after {
   transition: opacity .4s ease;
 }
 .topbar {
-  /* v5：与画布同宽，左右不再留白浪费 */
+  /* v19：页眉改为浮层，不再占据文档流高度——卡片可以一直放到页面最顶端。
+     容器自身 pointer-events:none，点击穿透到下面的卡片；
+     右侧按钮组单独抬到最高层，保证任何时候都点得到。 */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
   width: 96vw;
   max-width: 2200px;
-  margin: 0 auto;
-  padding: 20px 0 12px;
+  padding: 12px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  pointer-events: none;
 }
 .brand {
+  position: relative;
+  /* 低于卡片（卡片未设 z-index，按 DOM 顺序在页眉之后）：卡片放到顶部时会盖住标题，
+     这是有意的取舍——标题不是功能元素，让位给布局。 */
+  z-index: 0;
+  pointer-events: none;
   margin: 0;
   font-size: 20px;
   font-weight: 650;
@@ -139,7 +163,7 @@ body::after {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.topbar-actions { display: flex; gap: 8px; flex: none; }
+.topbar-actions { position: relative; z-index: 90; pointer-events: auto; display: flex; gap: 8px; flex: none; }
 .icon-btn {
   width: 38px;
   height: 38px;
@@ -165,7 +189,8 @@ body::after {
   width: 96vw;
   max-width: 2200px;
   margin: 0 auto;
-  padding: 6px 0 72px;
+  /* v19：页眉已改为浮层，这里只需要极小的上沿留白，卡片可贴到最顶部 */
+  padding: 4px 0 72px;
   position: relative;
 }
 .card {
@@ -326,6 +351,26 @@ body.is-editing .card-resize { display: flex; opacity: .75; pointer-events: auto
   border-color: #ff8f6b;
   background: color-mix(in srgb, #ff8f6b 16%, transparent);
 }
+/* v19：编辑态框选 —— 虚线选框 + 选中卡片高亮 */
+.grid-marquee {
+  position: absolute;
+  z-index: 3;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: 10px;
+  pointer-events: none;
+}
+body.is-editing .card.is-selected {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow);
+  z-index: 2;
+}
+.card.is-group-dragging {
+  transition: none;
+  z-index: 6;
+  opacity: .92;
+  box-shadow: 0 0 0 2px var(--accent), 0 18px 40px rgba(0, 0, 0, .28);
+}
 /* 编辑态：卡片顶部成为拖拽区 */
 .card-head { cursor: default; }
 body.is-editing .card-head {
@@ -358,6 +403,9 @@ body.is-editing .card-head:active { cursor: grabbing; }
 /* 拖拽期间锁掉文本选中，避免拖动时整页被高亮 */
 body.is-dragging,
 body.is-dragging * { user-select: none !important; }
+/* v19：框选期间同样禁止选中文本，并统一成十字光标 */
+body.is-marqueeing * { user-select: none !important; }
+body.is-marqueeing { cursor: crosshair; }
 /* ------------------------------------------------------------------ */
 /* 编辑模式：展示态与编辑态彻底隔离                                      */
 /* ------------------------------------------------------------------ */
@@ -752,6 +800,11 @@ body.is-editing .card[data-type="quick_links"] {
 .cd-name > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
 .cd-badge { flex: none; font-size: calc(11px * var(--content-scale, 1)); padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .cd-badge.is-danger { background: var(--danger-soft); color: var(--danger); }
+/* v19：正计时 —— 用主色区分「已过 N 天」，未到起点时保持中性灰 */
+.cd-badge.is-up { background: var(--accent-soft); color: var(--accent); }
+.cd-item.is-up { border-color: color-mix(in srgb, var(--accent) 38%, var(--border)); }
+.cd-item.is-up.is-pending { border-color: var(--border); opacity: .75; }
+.cd-item.is-up .cd-remain strong { color: var(--accent); }
 .cd-remain {
   display: flex;
   align-items: baseline;
@@ -1681,6 +1734,32 @@ body.is-editing .ql-del { display: inline-flex; }
 /* 浮层不在卡片容器里，图标尺寸改用视口单位兜底，避免 cqw 失效后挤成一条 */
 .ql-pop-body .ql-icon { width: clamp(40px, 9vw, 54px); height: clamp(40px, 9vw, 54px); }
 
+/* v19：编辑态文件夹浮层 —— 徽章 / 就地编辑表单 / 底部操作条 */
+.ql-pop-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: calc(11px * var(--content-scale, 1));
+  font-weight: 600;
+  line-height: 1.6;
+}
+.ql-pop-form { padding: 2px 0 6px; }
+.ql-pop-form .form-row { margin-bottom: 10px; }
+.ql-pop-actions { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.ql-pop-actions .btn-danger { margin-left: auto; }
+.ql-pop-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--border);
+}
+.ql-pop-foot[hidden] { display: none; }
+.ql-pop-tip { font-size: calc(11.5px * var(--content-scale, 1)); color: var(--muted); }
+body.is-editing .ql-pop-body .ql-item { cursor: pointer; }
+
 /* --------------- 浏览器书签浮层（Chrome 扩展实时同步） --------------- */
 .bm-scrim {
   position: fixed;
@@ -2148,6 +2227,12 @@ body.is-editing .ql-del { display: inline-flex; }
 .wx-temp sup { font-size: calc(.42em * var(--content-scale, 1)); font-weight: 500; vertical-align: super; }
 .wx-meta { min-width: 0; }
 .wx-city { font-size: calc(clamp(12px, 3.4cqw, 14px) * var(--content-scale, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v20：城市名可点开详细天气页（含前后几天），虚线提示可点，但不喧宾夺主 */
+.wx-city-link { color: inherit; text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, currentColor 38%, transparent); }
+.wx-city-link:hover { color: var(--accent); border-bottom-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.wx-city-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+/* 编辑模式下整卡要能拖拽，城市名链接不抢指针事件（拖卡片时不会误跳走） */
+body.is-editing .wx-city-link { pointer-events: none; }
 /* v13：次要文字最小字号提到 12.5px，避免小字发虚 */
 .wx-desc { font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
 .wx-sub { display: flex; flex-wrap: wrap; gap: 5px 10px; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); margin-bottom: 10px; }
@@ -2594,10 +2679,10 @@ input[type="range"].slider {
   .cal-time { font-size: calc(clamp(30px, 4.6cqw, 40px) * var(--content-scale, 1)); }
 }
 @media (max-width: 880px) {
-  .topbar { padding: 20px 16px 10px; }
+  .topbar { padding: 10px 16px; }
   .brand { font-size: 18px; }
   /* 窄屏仍保持 24 列骨架，但宽度交给 100vw，卡片一律占满整行 */
-  .grid { width: 100%; max-width: none; padding: 6px 12px 56px; }
+  .grid { width: 100%; max-width: none; padding: 4px 12px 56px; }
   /* 窄屏一律占满整行，高度交还给内容自适应，避免 h 档位把卡片撑出空白 */
   /* container-type: size 会让高度脱离内容（auto 行高下会塌陷），窄屏退回 inline-size */
   .card {
@@ -3131,7 +3216,25 @@ input[type="range"].slider {
   else if (bg.mode === 'wallpaper' || bg.mode === 'image') wallUrl = String(bg.value || '').trim();
 
   root.style.setProperty('--wall-blur', clampNumber(bg.blur, 0, 30, 6) + 'px');
-  root.style.setProperty('--wall-dim', String(clampNumber(bg.dim, 0, 85, 20) / 100));
+  // 遮罩浓度：浅色是「提亮纱」、深色是「压暗罩」，且随壁纸亮度自适应。
+  // 必须与主脚本 applyWallpaperVars 完全一致，否则首帧会比终态暗/亮一下。
+  var dimRatio = clampNumber(bg.dim, 0, 85, 20) / 100;
+  var bootPalette = cache.palette;
+  var bootLuma = (bootPalette
+    && Number.isFinite(bootPalette.r)
+    && Number.isFinite(bootPalette.g)
+    && Number.isFinite(bootPalette.b))
+    ? rgbToHsl(bootPalette.r, bootPalette.g, bootPalette.b).l
+    : null;
+  var veilAlpha;
+  if (dark) {
+    var brightBoost = bootLuma === null ? 0 : Math.max(0, bootLuma - 0.45) * 0.85;
+    veilAlpha = clampNumber(0.16 + dimRatio * 0.9 + brightBoost, 0.12, 0.96, 0.34);
+  } else {
+    var darkBoost = bootLuma === null ? 0 : Math.max(0, 0.5 - bootLuma) * 0.9;
+    veilAlpha = clampNumber(0.22 + dimRatio * 0.55 + darkBoost, 0.20, 0.96, 0.4);
+  }
+  root.style.setProperty('--wall-veil-alpha', String(Math.round(veilAlpha * 100) / 100));
   if (wallUrl) {
     var resolved = proxyUrl(wallUrl) || wallUrl.replace(/["\\]/g, '');
     if (resolved) root.style.setProperty('--boot-wall', 'url("' + resolved.replace(/["\\]/g, '') + '")');
@@ -3139,22 +3242,56 @@ input[type="range"].slider {
     root.style.setProperty('--boot-wall', String(bg.value));
   }
 
-  // 3) 主色调：壁纸取色结果直接复用，卡片边框与强调色首帧即为终态
+  // 3) 主色调：壁纸取色结果直接复用，首帧即为终态。
+  //    这段算法必须与主脚本 applyPalette 逐步对应（强调色 / 底色 / 玻璃 / 描边 / 遮罩五层），
+  //    否则会看到「先中性色再染色」的跳变——正是旧版浅色模式观感糟糕的原因之一。
   var palette = cache.palette;
   if (palette && Number.isFinite(palette.r) && Number.isFinite(palette.g) && Number.isFinite(palette.b)) {
     var hsl = rgbToHsl(palette.r, palette.g, palette.b);
-    var lightness = dark
-      ? clampNumber(hsl.l, 0.58, 0.76, 0.66)
-      : clampNumber(hsl.l, 0.24, 0.44, 0.36);
-    var saturation = clampNumber(hsl.s, 0.42, 0.88, 0.6);
     var hue = Math.round(hsl.h);
-    var satPct = Math.round(saturation * 100);
-    var lightPct = Math.round(lightness * 100);
+    var wallSat = clampNumber(hsl.s, 0, 1, 0.4);
+
+    // 强调色：唯一需要夹对比度的一层
+    var accentL = dark
+      ? clampNumber(hsl.l, 0.58, 0.76, 0.66)
+      : clampNumber(hsl.l, 0.26, 0.46, 0.38);
+    var accentS = clampNumber(hsl.s, 0.42, 0.88, 0.6);
+    var satPct = Math.round(accentS * 100);
+    var lightPct = Math.round(accentL * 100);
     root.style.setProperty('--accent', 'hsl(' + hue + ' ' + satPct + '% ' + lightPct + '%)');
     root.style.setProperty('--accent-soft', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .16)');
+
+    // 底色：同色相极低饱和，只保留壁纸的色温
+    var bgS = Math.round(clampNumber(wallSat * 0.42, 0.10, 0.30, 0.16) * 100);
+    root.style.setProperty('--bg', 'hsl(' + hue + ' ' + bgS + '% ' + (dark ? 8 : 96) + '%)');
+
+    // 卡片玻璃与描边：让壁纸透过卡片显出色温
+    if (dark) {
+      root.style.setProperty('--card-surface', 'hsla(' + hue + ', ' + Math.round(bgS * 1.5) + '%, 10%, .46)');
+      root.style.setProperty('--surface', 'hsla(' + hue + ', ' + Math.round(bgS * 1.4) + '%, 9%, .74)');
+      root.style.setProperty('--surface-strong', 'hsl(' + hue + ' ' + Math.round(bgS * 1.2) + '% 11%)');
+      root.style.setProperty('--border', 'hsla(' + hue + ', 40%, 78%, .10)');
+      root.style.setProperty('--border-strong', 'hsla(' + hue + ', 40%, 82%, .20)');
+      root.style.setProperty('--item-bg', 'hsla(' + hue + ', 40%, 76%, .05)');
+    } else {
+      root.style.setProperty('--card-surface', 'hsla(' + hue + ', ' + Math.round(bgS * 2.2) + '%, 99%, .52)');
+      root.style.setProperty('--surface', 'hsla(' + hue + ', ' + Math.round(bgS * 2) + '%, 99%, .78)');
+      root.style.setProperty('--surface-strong', 'hsl(' + hue + ' ' + Math.round(bgS * 2) + '% 99.5%)');
+      root.style.setProperty('--border', 'hsla(' + hue + ', 32%, 24%, .10)');
+      root.style.setProperty('--border-strong', 'hsla(' + hue + ', 32%, 22%, .20)');
+      root.style.setProperty('--item-bg', 'hsla(' + hue + ', 36%, 100%, .58)');
+      root.style.setProperty('--input-bg', 'hsla(' + hue + ', 36%, 100%, .74)');
+    }
+
+    // 光晕与色调层
     root.style.setProperty('--glow-1', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .17)');
-    root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(saturation * 82) + '%, ' + lightPct + '%, .11)');
+    root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(accentS * 82) + '%, ' + lightPct + '%, .11)');
     root.style.setProperty('--wall-tint', 'hsla(' + hue + ', ' + satPct + '%, ' + lightPct + '%, .22)');
+
+    // 遮罩颜色：浅色用同色系高亮纱，深色用同色相暗罩
+    root.style.setProperty('--wall-veil', dark
+      ? 'hsl(' + hue + ' ' + Math.round(bgS * 0.8) + '% 6%)'
+      : 'hsl(' + hue + ' ' + Math.round(clampNumber(bgS * 1.8, 0.06, 0.34, 0.2) * 100) + '% 97%)');
   }
 })();
 </script>
@@ -4270,6 +4407,11 @@ function normalizeConfig(raw) {
       if (mode !== 'grid' && mode !== 'detailed' && mode !== 'compact') {
         widget.config.displayMode = 'compact';
       }
+      // v19：计时方向缺省为倒数；只有显式写了 up 才走正计时
+      widget.config.events.forEach(function (event) {
+        if (!event || typeof event !== 'object') return;
+        if (event.direction !== 'up') event.direction = 'down';
+      });
     }
     if (widget.type === 'search' && typeof widget.config.placeholder !== 'string') {
       widget.config.placeholder = '';
@@ -4359,6 +4501,8 @@ const state = {
   dragId: null,
   toastTimer: null,
   editing: false,
+  // v19：编辑态框选多选（存 widget.id），用于整体移动
+  selection: [],
   undoing: false,
   addModalOpen: false,
   settingsOpen: false,
@@ -4501,7 +4645,7 @@ function defaultWidget(type) {
       config: {
         displayMode: 'compact',
         events: [
-          { id: uid('evt'), name: '新事件', target: toDateTimeLocalValue(Date.now() + 86400000) }
+          { id: uid('evt'), name: '新事件', target: toDateTimeLocalValue(Date.now() + 86400000), direction: 'down' }
         ]
       }
     };
@@ -4881,6 +5025,20 @@ registerWidget('countdown', {
       return '已过期 ' + parts.minutes + ' 分 ' + parts.seconds + ' 秒';
     }
 
+    /** 正计时读数的口语版：「已过 128 天 5 小时」。 */
+    function elapsedText(parts) {
+      if (parts.days > 0) return '已过 ' + parts.days + ' 天 ' + parts.hours + ' 小时';
+      if (parts.hours > 0) return '已过 ' + parts.hours + ' 小时 ' + parts.minutes + ' 分';
+      return '已过 ' + parts.minutes + ' 分 ' + parts.seconds + ' 秒';
+    }
+
+    /** 正计时还没到起点时的提示：「还有 3 天开始」。 */
+    function pendingText(parts) {
+      if (parts.days > 0) return '还有 ' + parts.days + ' 天开始';
+      if (parts.hours > 0) return '还有 ' + parts.hours + ' 小时开始';
+      return '还有 ' + parts.minutes + ' 分开始';
+    }
+
     /** 详细模式：给到 天/时/分/秒 的完整读数（分秒不再随密度档位裁剪）。 */
     function renderRemain(container, parts) {
       container.textContent = '';
@@ -4909,7 +5067,10 @@ registerWidget('countdown', {
         const targetTs = parseTime(event.target);
         const item = el('div', mode_ === 'compact' ? 'cd-item is-compact' : (mode_ === 'grid' ? 'cd-item is-grid' : 'cd-item'));
         const nameText = event.name || '未命名事件';
-        const row = { mode: mode_, item: item, targetTs: targetTs, nameText: nameText };
+        // 正计时（direction: 'up'）从目标时刻起累计，不再倒数
+        const up = event.direction === 'up';
+        const row = { mode: mode_, item: item, targetTs: targetTs, nameText: nameText, up: up };
+        if (up) item.classList.add('is-up');
 
         if (mode_ === 'compact') {
           // 紧凑：一行 = 事件名 ……… 核心读数，不渲染徽章与目标日期
@@ -4960,6 +5121,41 @@ registerWidget('countdown', {
         }
 
         const diff = row.targetTs - now;
+
+        // 正计时（direction: 'up'）：从目标时刻起累计，过了起点也不算「过期」
+        if (row.up) {
+          row.item.classList.remove('expired');
+          const elapsedMs = now - row.targetTs;
+          row.item.classList.toggle('is-pending', elapsedMs < 0);
+
+          if (elapsedMs < 0) {
+            const wait = breakdown(elapsedMs);
+            if (isCompact) { row.remain.textContent = pendingText(wait); return; }
+            if (isGrid) { row.core.textContent = '未开始'; return; }
+            row.badge.className = 'cd-badge';
+            row.badge.textContent = '未开始';
+            row.remain.textContent = pendingText(wait);
+            return;
+          }
+
+          const parts = breakdown(elapsedMs);
+          if (isCompact) {
+            row.remain.textContent = elapsedText(parts);
+            return;
+          }
+          if (isGrid) {
+            const core = coreParts(parts);
+            row.core.textContent = '';
+            row.core.appendChild(el('b', null, core.value));
+            row.core.appendChild(el('small', null, core.unit));
+            return;
+          }
+          row.badge.className = 'cd-badge is-up';
+          row.badge.textContent = '正计时';
+          renderRemain(row.remain, parts);
+          return;
+        }
+
         if (diff > 0) {
           const parts = breakdown(diff);
           row.item.classList.remove('expired');
@@ -5091,8 +5287,24 @@ registerWidget('countdown', {
         });
         line2.appendChild(dateInput);
 
+        // 计时方向：倒数到目标 / 从目标起正计时（纪念日、生日这类常要正着数）
+        const dirLine = el('div', 'evt-line');
+        const dirSelect = el('select', 'input');
+        [['down', '倒数（到目标时刻）'], ['up', '正计时（从目标起算）']].forEach(function (pair) {
+          const option = el('option', null, pair[1]);
+          option.value = pair[0];
+          dirSelect.appendChild(option);
+        });
+        dirSelect.value = event.direction === 'up' ? 'up' : 'down';
+        dirSelect.addEventListener('change', function () {
+          event.direction = dirSelect.value;
+          ctx.notifyChange();
+        });
+        dirLine.appendChild(dirSelect);
+
         row.appendChild(line1);
         row.appendChild(line2);
+        row.appendChild(dirLine);
         list.appendChild(row);
       });
     }
@@ -5107,7 +5319,8 @@ registerWidget('countdown', {
       widget.config.events.push({
         id: uid('evt'),
         name: '新事件',
-        target: toDateTimeLocalValue(Date.now() + 86400000)
+        target: toDateTimeLocalValue(Date.now() + 86400000),
+        direction: 'down'
       });
       ctx.notifyChange();
       rebuild();
@@ -8381,6 +8594,96 @@ function quickFolderIconNode(folder) {
   return box;
 }
 
+/**
+ * 名称 / 网址 / 图标 / 底色四个字段（网站与文件夹子项共用）。
+ * 卡片内的「参数设置」与编辑态文件夹浮层里的快捷编辑共用这一份实现。
+ */
+function buildQuickLinkFields(link, onChanged) {
+  const box = el('div');
+
+  const nameInput = el('input', 'input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 40;
+  nameInput.value = link.name || '';
+  nameInput.placeholder = '名称，如 影视';
+  nameInput.addEventListener('input', function () {
+    link.name = nameInput.value;
+    onChanged();
+  });
+  box.appendChild(formField('名称', nameInput));
+
+  const urlInput = el('input', 'input');
+  urlInput.type = 'text';
+  urlInput.value = link.url || '';
+  urlInput.placeholder = 'https://example.com';
+  urlInput.addEventListener('input', function () {
+    link.url = urlInput.value.trim();
+    onChanged();
+  });
+  box.appendChild(formField('网址', urlInput));
+
+  const iconInput = el('input', 'input');
+  iconInput.type = 'text';
+  iconInput.maxLength = 8;
+  iconInput.value = link.icon || '';
+  iconInput.placeholder = '🎬 或留空自动抓取';
+
+  // 实时预览：留空时这里显示的就是自动抓到的网站图标，抓不到则是首字纯色块
+  const iconPreview = el('span', 'icon-preview');
+  function refreshIconPreview() {
+    iconPreview.textContent = '';
+    const node = quickLinkIconNode(link);
+    node.classList.add('is-mini');
+    iconPreview.appendChild(node);
+  }
+  iconInput.addEventListener('input', function () {
+    link.icon = iconInput.value.trim();
+    refreshIconPreview();
+    onChanged();
+  });
+
+  const iconLine = el('div', 'size-line');
+  iconLine.appendChild(iconInput);
+  iconLine.appendChild(iconPreview);
+  refreshIconPreview();
+  box.appendChild(formField('图标', iconLine, '留空时自动抓取高清网站图标（apple-touch-icon 优先），失败降级为首字纯色图标。'));
+
+  // 网址变了，自动图标的站点也可能变，跟着刷新预览
+  urlInput.addEventListener('change', refreshIconPreview);
+
+  // 底色：文字输入 + 原生取色器双向同步，留空表示跟随主题
+  const colorLine = el('div', 'size-line');
+  const colorText = el('input', 'input');
+  colorText.type = 'text';
+  colorText.maxLength = 32;
+  colorText.value = link.bgColor || '';
+  colorText.placeholder = '留空跟随主题，或填 #fb7299';
+  const colorPick = el('input');
+  colorPick.type = 'color';
+  colorPick.value = /^#[0-9a-f]{6}$/i.test(String(link.bgColor || '')) ? link.bgColor : '#4f7cff';
+  colorPick.style.flex = 'none';
+  colorPick.style.width = '42px';
+  colorPick.style.height = '32px';
+  colorPick.style.padding = '0';
+  colorPick.style.border = '1px solid var(--border)';
+  colorPick.style.borderRadius = '9px';
+  colorPick.style.background = 'transparent';
+  colorPick.style.cursor = 'pointer';
+  colorPick.addEventListener('input', function () {
+    link.bgColor = colorPick.value;
+    colorText.value = colorPick.value;
+    onChanged();
+  });
+  colorText.addEventListener('input', function () {
+    link.bgColor = colorText.value.trim();
+    if (/^#[0-9a-f]{6}$/i.test(link.bgColor)) colorPick.value = link.bgColor;
+    onChanged();
+  });
+  colorLine.appendChild(colorText);
+  colorLine.appendChild(colorPick);
+  box.appendChild(formField('图标底色', colorLine, '仅对 Emoji / 文字图标生效；留空使用主题底色。'));
+}
+
 /* ---------------------- 文件夹浮层（居中磨砂玻璃） ------------------- */
 
 let quickFolderPop = null;
@@ -8399,9 +8702,17 @@ function closeQuickFolderPop() {
 /**
  * 打开某个文件夹：居中磨砂玻璃浮层，列出全部子网站。
  * 点空白处或按 ESC 关闭；点开具体子网站后浮层自动收起。
+ *
+ * v19：编辑态下浮层变成「文件夹编辑器」——点条目就地改名称/网址/图标/底色，
+ * 还能增删子网站。此前编辑态点文件夹图标什么都不发生，用户没法改文件夹里的站。
+ * 第二个参数传整个 widget（兼容旧调用只传 id 的形式）。
  */
-function openQuickFolderPop(folder, ownerId) {
+function openQuickFolderPop(folder, owner) {
   closeQuickFolderPop();
+
+  const ownerWidget = owner && typeof owner === 'object' ? owner : null;
+  const ownerId = ownerWidget ? ownerWidget.id : String(owner || '');
+  const editing = Boolean(ownerWidget) && Boolean(state.editing);
 
   const scrim = el('div', 'ql-pop-scrim');
   const panel = el('div', 'ql-pop');
@@ -8411,6 +8722,7 @@ function openQuickFolderPop(folder, ownerId) {
   const head = el('div', 'ql-pop-head');
   const title = el('h3', 'ql-pop-title', String(folder.name || '文件夹'));
   const children = Array.isArray(folder.children) ? folder.children : [];
+  if (!Array.isArray(folder.children)) folder.children = children;
   const count = el('span', 'ql-pop-count', children.length + ' 个网站');
   const closeBtn = el('button', 'ql-pop-close', '×');
   closeBtn.type = 'button';
@@ -8419,17 +8731,33 @@ function openQuickFolderPop(folder, ownerId) {
   closeBtn.addEventListener('click', closeQuickFolderPop);
   head.appendChild(title);
   head.appendChild(count);
+  if (editing) head.appendChild(el('span', 'ql-pop-badge', '编辑中'));
   head.appendChild(closeBtn);
 
   const body = el('div', 'ql-pop-body');
-  const grid = el('div', 'ql-grid');
-  children.forEach(function (child) {
-    if (!child || typeof child !== 'object') return;
+  const foot = el('div', 'ql-pop-foot');
+
+  /** 把改动同步回卡片与磁盘（浮层里的对象就是 config 里的同一份）。 */
+  function commit() {
+    if (!ownerWidget) return;
+    widgetCtx.notifyChange(ownerWidget);
+  }
+
+  function syncHead() {
+    title.textContent = String(folder.name || '文件夹');
+    count.textContent = children.length + ' 个网站';
+  }
+
+  /** 网站条目：浏览态直接跳转，编辑态点开就地编辑表单。 */
+  function buildTile(child, index) {
     const name = String(child.name || '').trim();
     const url = String(child.url || '').trim();
-    if (!name && !url) return;
-    const node = el('a', 'ql-item');
-    if (url) {
+    if (!name && !url) return null;
+    const node = editing ? el('button', 'ql-item') : el('a', 'ql-item');
+    if (editing) {
+      node.type = 'button';
+      node.title = (name || '未命名') + '\n点击编辑';
+    } else if (url) {
       node.href = url;
       node.target = '_blank';
       node.rel = 'noopener noreferrer';
@@ -8443,15 +8771,96 @@ function openQuickFolderPop(folder, ownerId) {
     }
     node.appendChild(quickLinkIconNode(child));
     node.appendChild(el('span', 'ql-name', name || url || '未命名'));
-    grid.appendChild(node);
-  });
-  if (!grid.children.length) {
-    grid.appendChild(el('p', 'empty-tip', '这个文件夹还是空的。在卡片设置里添加子网站。'));
+    if (editing) {
+      node.addEventListener('click', function (event) {
+        event.preventDefault();
+        openChildEditor(index);
+      });
+    }
+    return node;
   }
-  body.appendChild(grid);
+
+  /** 编辑态：点条目后替换浮层内容为「单个网站的字段表单」。 */
+  function openChildEditor(index) {
+    if (!children[index]) return;
+    rebuild(false);
+    body.textContent = '';
+
+    const child = children[index];
+    const form = el('div', 'ql-pop-form');
+    form.appendChild(buildQuickLinkFields(child, function () {
+      commit();
+      syncHead();
+    }));
+    body.appendChild(form);
+
+    const bar = el('div', 'ql-pop-actions');
+    const back = el('button', 'btn btn-ghost btn-sm', '← 返回列表');
+    back.type = 'button';
+    back.addEventListener('click', function () {
+      commit();
+      rebuild(true);
+    });
+    const del = el('button', 'btn btn-danger btn-sm', '删除这个网站');
+    del.type = 'button';
+    del.addEventListener('click', function () {
+      if (!window.confirm('从文件夹「' + String(folder.name || '未命名') + '」删除「' +
+        (String(child.name || '').trim() || '未命名') + '」？')) return;
+      children.splice(index, 1);
+      commit();
+      syncHead();
+      rebuild(true);
+    });
+    bar.appendChild(back);
+    bar.appendChild(del);
+    body.appendChild(bar);
+    rebuildFoot(false);
+  }
+
+  /** 编辑态的底部操作条：新增网站。 */
+  function rebuildFoot(show) {
+    foot.textContent = '';
+    foot.hidden = !show;
+    if (!show) return;
+    const add = el('button', 'btn btn-ghost btn-sm', '+ 添加网站');
+    add.type = 'button';
+    add.addEventListener('click', function () {
+      children.push({ id: uid('lnk'), kind: 'link', name: '新站点', url: 'https://', icon: '', bgColor: '' });
+      commit();
+      syncHead();
+      rebuild(true);
+      openChildEditor(children.length - 1);
+    });
+    foot.appendChild(add);
+    const tip = el('span', 'ql-pop-tip', '改动即时保存');
+    foot.appendChild(tip);
+  }
+
+  /** 渲染列表视图（isList=false 时只清空，由调用方填充表单）。 */
+  function rebuild(isList) {
+    body.textContent = '';
+    if (!isList) return;
+    const grid = el('div', 'ql-grid');
+    children.forEach(function (child, index) {
+      if (!child || typeof child !== 'object') return;
+      const node = buildTile(child, index);
+      if (node) grid.appendChild(node);
+    });
+    if (!grid.children.length) {
+      grid.appendChild(el('p', 'empty-tip', editing
+        ? '这个文件夹还是空的，点下方「+ 添加网站」。'
+        : '这个文件夹还是空的。在卡片设置里添加子网站。'));
+    }
+    body.appendChild(grid);
+    rebuildFoot(editing);
+  }
+
+  rebuild(true);
+  syncHead();
 
   panel.appendChild(head);
   panel.appendChild(body);
+  panel.appendChild(foot);
   scrim.appendChild(panel);
   document.body.appendChild(scrim);
 
@@ -8830,8 +9239,11 @@ registerWidget('quick_links', {
           button.appendChild(quickFolderIconNode(item));
           button.appendChild(el('span', 'ql-name', name || '文件夹'));
           button.addEventListener('click', function () {
-            // 编辑态点图标交给拖拽与删除徽章，不再打开文件夹浮层
-            if (editingActive) return;
+            // 编辑态：打开「文件夹编辑器」就地增删改子网站（不再什么都不做）
+            if (editingActive && !qlDrag) {
+              openQuickFolderPop(item, widget);
+              return;
+            }
             openQuickFolderPop(item, widget.id);
           });
           // 文件夹与子项数目做个轻提示，避免空文件夹点开才发现是空的
@@ -8949,93 +9361,11 @@ registerWidget('quick_links', {
 
     const list = el('div');
 
-    /** 名称 / 网址 / 图标 / 底色 四个字段（网站与文件夹子项共用）。 */
+    /** 名称 / 网址 / 图标 / 底色 四个字段，统一走模块级构造器。 */
     function buildLinkFields(link) {
-      const box = el('div');
-
-      const nameInput = el('input', 'input');
-      nameInput.type = 'text';
-      nameInput.maxLength = 40;
-      nameInput.value = link.name || '';
-      nameInput.placeholder = '名称，如 影视';
-      nameInput.addEventListener('input', function () {
-        link.name = nameInput.value;
-        ctx.notifyChange();
-      });
-      box.appendChild(formField('名称', nameInput));
-
-      const urlInput = el('input', 'input');
-      urlInput.type = 'text';
-      urlInput.value = link.url || '';
-      urlInput.placeholder = 'https://example.com';
-      urlInput.addEventListener('input', function () {
-        link.url = urlInput.value.trim();
-        ctx.notifyChange();
-      });
-      box.appendChild(formField('网址', urlInput));
-
-      const iconInput = el('input', 'input');
-      iconInput.type = 'text';
-      iconInput.maxLength = 8;
-      iconInput.value = link.icon || '';
-      iconInput.placeholder = '🎬 或留空自动抓取';
-
-      // 实时预览：留空时这里显示的就是自动抓到的网站图标，抓不到则是首字纯色块
-      const iconPreview = el('span', 'icon-preview');
-      function refreshIconPreview() {
-        iconPreview.textContent = '';
-        const node = quickLinkIconNode(link);
-        node.classList.add('is-mini');
-        iconPreview.appendChild(node);
-      }
-      iconInput.addEventListener('input', function () {
-        link.icon = iconInput.value.trim();
-        refreshIconPreview();
-        ctx.notifyChange();
-      });
-
-      const iconLine = el('div', 'size-line');
-      iconLine.appendChild(iconInput);
-      iconLine.appendChild(iconPreview);
-      refreshIconPreview();
-      box.appendChild(formField('图标', iconLine, '留空时自动抓取高清网站图标（apple-touch-icon 优先），失败降级为首字纯色图标。'));
-
-      // 网址变了，自动图标的站点也可能变，跟着刷新预览
-      urlInput.addEventListener('change', refreshIconPreview);
-
-      // 底色：文字输入 + 原生取色器双向同步，留空表示跟随主题
-      const colorLine = el('div', 'size-line');
-      const colorText = el('input', 'input');
-      colorText.type = 'text';
-      colorText.maxLength = 32;
-      colorText.value = link.bgColor || '';
-      colorText.placeholder = '留空跟随主题，或填 #fb7299';
-      const colorPick = el('input');
-      colorPick.type = 'color';
-      colorPick.value = /^#[0-9a-f]{6}$/i.test(String(link.bgColor || '')) ? link.bgColor : '#4f7cff';
-      colorPick.style.flex = 'none';
-      colorPick.style.width = '42px';
-      colorPick.style.height = '32px';
-      colorPick.style.padding = '0';
-      colorPick.style.border = '1px solid var(--border)';
-      colorPick.style.borderRadius = '9px';
-      colorPick.style.background = 'transparent';
-      colorPick.style.cursor = 'pointer';
-      colorPick.addEventListener('input', function () {
-        link.bgColor = colorPick.value;
-        colorText.value = colorPick.value;
-        ctx.notifyChange();
-      });
-      colorText.addEventListener('input', function () {
-        link.bgColor = colorText.value.trim();
-        if (/^#[0-9a-f]{6}$/i.test(link.bgColor)) colorPick.value = link.bgColor;
-        ctx.notifyChange();
-      });
-      colorLine.appendChild(colorText);
-      colorLine.appendChild(colorPick);
-      box.appendChild(formField('图标底色', colorLine, '仅对 Emoji / 文字图标生效；留空使用主题底色。'));
-      return box;
+      return buildQuickLinkFields(link, function () { ctx.notifyChange(); });
     }
+
 
     /** 编辑面板内的拖拽排序：拖动整张子卡片上下移动，落点后交换数组顺序。 */
 let quickEditDrag = null;
@@ -9474,6 +9804,39 @@ registerWidget('todo_memo', {
 
 /* ------------------------------ weather --------------------------- */
 
+/**
+ * v20：城市名 → 详细天气页。默认用 weather.com 的十天预报页（含前后几天），
+ * 需要经纬度才能定位到具体城市；没有坐标时退回搜索页，绝不会拼出打不开的链接。
+ * 卡片参数里可用 {city} / {lat} / {lon} 自定义模板。
+ */
+const WEATHER_DETAIL_TEMPLATE = 'https://www.weather.com/zh-CN/weather/tenday/l/{lat},{lon}';
+
+function buildWeatherDetailUrl(cfg, payload) {
+  const custom = typeof cfg.linkTemplate === 'string' ? cfg.linkTemplate.trim() : '';
+  const names = {
+    city: String((payload && payload.city) || cfg.city || ''),
+    lat: Number.isFinite(Number(payload && payload.latitude)) ? String(payload.latitude) : '',
+    lon: Number.isFinite(Number(payload && payload.longitude)) ? String(payload.longitude) : ''
+  };
+  if (custom) {
+    // 模板里出现了 {lat}/{lon} 但没有坐标，说明这份配置当前用不上，退回默认行为
+    if ((custom.indexOf('{lat}') >= 0 || custom.indexOf('{lon}') >= 0) && (!names.lat || !names.lon)) return '';
+    const filled = custom.replace(/\{(city|lat|lon)\}/g, function (m, key) {
+      return encodeURIComponent(names[key]);
+    });
+    try {
+      const url = new URL(filled);
+      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : '';
+    } catch (err) {
+      return '';
+    }
+  }
+  if (!names.lat || !names.lon) return '';
+  return WEATHER_DETAIL_TEMPLATE
+    .replace('{lat}', encodeURIComponent(names.lat))
+    .replace('{lon}', encodeURIComponent(names.lon));
+}
+
 registerWidget('weather', {
   label: '天气',
   description: '城市实时天气与未来几天趋势（Open-Meteo，免 Key）',
@@ -9660,7 +10023,21 @@ registerWidget('weather', {
       tempWrap.appendChild(sup);
 
       const meta = el('div', 'wx-meta');
-      meta.appendChild(el('div', 'wx-city', payload.city || city));
+      // v20：城市名做成入口，点开就是含前后几天的详细天气页。
+      // 这里始终渲染成 <a>，编辑态由 CSS 关掉命中（body.is-editing .wx-city-link），
+      // 这样切回浏览模式立刻可点，不必等一次整卡重绘。拿不到坐标时保持纯文本。
+      const detailUrl = buildWeatherDetailUrl(widget.config, payload);
+      const cityText = payload.city || city;
+      if (detailUrl) {
+        const link = el('a', 'wx-city wx-city-link', cityText);
+        link.href = detailUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = '查看 ' + cityText + ' 的详细天气';
+        meta.appendChild(link);
+      } else {
+        meta.appendChild(el('div', 'wx-city', cityText));
+      }
       meta.appendChild(el('div', 'wx-desc', payload.text + ' · 体感 ' + Math.round(payload.apparent) + '°'));
 
       main.appendChild(tempWrap);
@@ -9895,6 +10272,19 @@ registerWidget('weather', {
     });
     wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '默认 1200（20 分钟），0 表示关闭自动刷新。范围 0 或 10 ~ 86400。'));
 
+    // v20：城市名跳转模板（留空用默认 weather.com 十天预报页）
+    const linkInput = el('input', 'input');
+    linkInput.type = 'text';
+    linkInput.maxLength = 300;
+    linkInput.value = typeof cfg.linkTemplate === 'string' ? cfg.linkTemplate : '';
+    linkInput.placeholder = 'https://www.weather.com/zh-CN/weather/tenday/l/{lat},{lon}';
+    linkInput.addEventListener('input', function () {
+      cfg.linkTemplate = linkInput.value.trim();
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('城市名跳转地址', linkInput,
+      '点天气卡上的城市名会打开这个页面。可用占位符 {city} / {lat} / {lon}，例如 weather.com 的十天预报页。留空则用默认值。'));
+
     return wrap;
   }
 });
@@ -9929,6 +10319,8 @@ function applyPageTitle() {
 
 /** 最近一次提取出的主色调（主题切换时据此重新计算强调色）。 */
 let lastPalette = null;
+/** 主色调的 HSL 亮度（0~1）：遮罩浓度据此自适应，亮壁纸多压一层、暗壁纸多提一层。 */
+let lastPaletteLuma = null;
 /** 取色请求令牌：快速连点时丢弃过期结果。 */
 let paletteToken = 0;
 
@@ -9944,12 +10336,34 @@ function wallpaperProxyUrl(url) {
   return '/api/wallpaper/image?url=' + encodeURIComponent(raw);
 }
 
-/** 护眼参数：模糊度与暗色遮罩浓度实时落到 CSS 变量。 */
+/**
+ * 护眼参数：模糊度与遮罩浓度实时落到 CSS 变量。
+ *
+ * v19：遮罩浓度不再只由 dim 滑块决定，还要看壁纸本身有多亮/多暗。
+ *   - 深色模式：壁纸越亮，压暗罩越厚 —— 否则亮壁纸上的白色文字直接糊掉
+ *     （实测雪白壁纸下正文对比度只有 3.66，达不到可读线）；
+ *   - 浅色模式：壁纸越暗，提亮纱越厚 —— 否则深色壁纸 + 深色文字就不可读。
+ * 这样在极端壁纸下也能保住文字对比度，而不是「取色了但看不清」。
+ */
 function applyWallpaperVars() {
   const bg = state.config.settings.background;
   const root = document.documentElement;
   root.style.setProperty('--wall-blur', clampNumber(bg.blur, 0, 30, 6) + 'px');
-  root.style.setProperty('--wall-dim', String(clampNumber(bg.dim, 0, 85, 20) / 100));
+  const dim = clampNumber(bg.dim, 0, 85, 20) / 100;
+  const dark = resolvedTheme() === 'dark';
+  const luma = typeof lastPaletteLuma === 'number' ? lastPaletteLuma : null;
+
+  let alpha;
+  if (dark) {
+    // 壁纸亮度超过 0.45 之后开始补压暗罩，最亮（1.0）时额外加 ~0.47
+    const brightBoost = luma === null ? 0 : Math.max(0, luma - 0.45) * 0.85;
+    alpha = clampNumber(0.16 + dim * 0.9 + brightBoost, 0.12, 0.96, 0.34);
+  } else {
+    // 壁纸亮度低于 0.5 之后开始补提亮纱，最暗（0）时额外加 ~0.45
+    const darkBoost = luma === null ? 0 : Math.max(0, 0.5 - luma) * 0.9;
+    alpha = clampNumber(0.22 + dim * 0.55 + darkBoost, 0.20, 0.96, 0.4);
+  }
+  root.style.setProperty('--wall-veil-alpha', String(Math.round(alpha * 100) / 100));
 }
 
 function rgbToHsl(r, g, b) {
@@ -9971,26 +10385,85 @@ function rgbToHsl(r, g, b) {
   return { h: h * 360, s: s, l: l };
 }
 
-/** 用主色调推导强调色 / 高亮色 / 毛玻璃色调，并写入全局 CSS 变量。 */
+/**
+ * 用主色调推导整套界面配色并写入全局 CSS 变量。
+ *
+ * v19 重做（浅色模式的取色此前形同虚设）：
+ *   旧实现只改 --accent / --glow / --wall-tint 这三处「点缀」，
+ *   而 --bg、--card-surface、--border 全是硬编码中性色，遮罩还是固定的黑纱，
+ *   所以浅色模式下壁纸暖橙、冷蓝、森林绿看起来一模一样——主体配色根本没动。
+ *
+ *   新实现按同一色相派生「主色 → 底色 → 玻璃 → 描边 → 遮罩」五层：
+ *     - 底色带极低饱和的同色相，整页有壁纸的色温但不是纯色块；
+ *     - 卡片玻璃底色同样带色相，玻璃叠在壁纸上才会「透」出壁纸的气质；
+ *     - 遮罩在浅色模式换成同色系高亮纱（提亮而非压黑）；
+ *     - 强调色仍做对比度夹取，保证按钮/文字在两种主题下都够读。
+ */
 function applyPalette(rgb) {
   if (!rgb) return;
   lastPalette = { r: rgb.r, g: rgb.g, b: rgb.b };
   const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
+  lastPaletteLuma = hsl.l;
   const dark = resolvedTheme() === 'dark';
-  // 无论壁纸明暗，都保证强调色与底色有足够对比
-  const lightness = dark
-    ? clampNumber(hsl.l, 0.58, 0.76, 0.66)
-    : clampNumber(hsl.l, 0.24, 0.44, 0.36);
-  const saturation = clampNumber(hsl.s, 0.42, 0.88, 0.6);
   const hue = Math.round(hsl.h);
+  // 壁纸本身饱和度偏低（雾天/雪景）时也不能把界面染成死灰，给一个下限
+  const wallSat = clampNumber(hsl.s, 0, 1, 0.4);
   const root = document.documentElement;
 
-  root.style.setProperty('--accent', 'hsl(' + hue + ' ' + Math.round(saturation * 100) + '% ' + Math.round(lightness * 100) + '%)');
-  root.style.setProperty('--accent-soft', 'hsla(' + hue + ', ' + Math.round(saturation * 100) + '%, ' + Math.round(lightness * 100) + '%, .16)');
-  root.style.setProperty('--glow-1', 'hsla(' + hue + ', ' + Math.round(saturation * 100) + '%, ' + Math.round(lightness * 100) + '%, .17)');
-  root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(saturation * 82) + '%, ' + Math.round(lightness * 100) + '%, .11)');
-  root.style.setProperty('--wall-tint', 'hsla(' + hue + ', ' + Math.round(saturation * 100) + '%, ' + Math.round(lightness * 100) + '%, .22)');
+  // ---- 1. 强调色：保证与底色有足够对比，这是唯一需要「夹取」的层 ----
+  const accentL = dark
+    ? clampNumber(hsl.l, 0.58, 0.76, 0.66)
+    : clampNumber(hsl.l, 0.26, 0.46, 0.38);
+  const accentS = clampNumber(hsl.s, 0.42, 0.88, 0.6);
+  const accentSPct = Math.round(accentS * 100);
+  const accentLPct = Math.round(accentL * 100);
+
+  root.style.setProperty('--accent', 'hsl(' + hue + ' ' + accentSPct + '% ' + accentLPct + '%)');
+  root.style.setProperty('--accent-soft', 'hsla(' + hue + ', ' + accentSPct + '%, ' + accentLPct + '%, .16)');
+
+  // ---- 2. 底色：同色相、极低饱和，只留色温 ----
+  // 浅色用 96%~97% 亮度（几乎白但偏色），深色用 6%~9%（几乎黑但偏色）
+  const bgS = Math.round(clampNumber(wallSat * 0.42, 0.10, 0.30, 0.16) * 100);
+  const bgL = dark ? 8 : 96;
+  root.style.setProperty('--bg', 'hsl(' + hue + ' ' + bgS + '% ' + bgL + '%)');
+
+  // ---- 3. 卡片玻璃：带色相的低饱和玻璃，让壁纸透过卡片显出色温 ----
+  // 不透明度要足够高：玻璃太透时，暗壁纸会把卡片底色压暗，深色文字直接不可读
+  // （实测纯黑壁纸 + alpha .52 时卡片亮度只有 0.477，次要文字对比度 2.51）。
+  if (dark) {
+    root.style.setProperty('--card-surface',
+      'hsla(' + hue + ', ' + Math.round(bgS * 1.5) + '%, 10%, .62)');
+    root.style.setProperty('--surface', 'hsla(' + hue + ', ' + Math.round(bgS * 1.4) + '%, 9%, .80)');
+    root.style.setProperty('--surface-strong', 'hsl(' + hue + ' ' + Math.round(bgS * 1.2) + '% 11%)');
+    root.style.setProperty('--border', 'hsla(' + hue + ', 40%, 78%, .10)');
+    root.style.setProperty('--border-strong', 'hsla(' + hue + ', 40%, 82%, .20)');
+    root.style.setProperty('--item-bg', 'hsla(' + hue + ', 40%, 76%, .05)');
+  } else {
+    // 浅色：玻璃底色必须比底色更「白偏色」，否则叠在壁纸上会发灰发脏
+    root.style.setProperty('--card-surface',
+      'hsla(' + hue + ', ' + Math.round(bgS * 2.2) + '%, 99%, .70)');
+    root.style.setProperty('--surface', 'hsla(' + hue + ', ' + Math.round(bgS * 2) + '%, 99%, .84)');
+    root.style.setProperty('--surface-strong', 'hsl(' + hue + ' ' + Math.round(bgS * 2) + '% 99.5%)');
+    root.style.setProperty('--border', 'hsla(' + hue + ', 32%, 24%, .10)');
+    root.style.setProperty('--border-strong', 'hsla(' + hue + ', 32%, 22%, .20)');
+    root.style.setProperty('--item-bg', 'hsla(' + hue + ', 36%, 100%, .58)');
+    root.style.setProperty('--input-bg', 'hsla(' + hue + ', 36%, 100%, .74)');
+  }
+
+  // ---- 4. 背景光晕与色调层：让整页有壁纸的方向感 ----
+  root.style.setProperty('--glow-1', 'hsla(' + hue + ', ' + Math.round(accentS * 100) + '%, ' + accentLPct + '%, .17)');
+  root.style.setProperty('--glow-2', 'hsla(' + ((hue + 46) % 360) + ', ' + Math.round(accentS * 82) + '%, ' + accentLPct + '%, .11)');
+  root.style.setProperty('--wall-tint', 'hsla(' + hue + ', ' + accentSPct + '%, ' + accentLPct + '%, .22)');
+
+  // ---- 5. 遮罩：浅色用同色系高亮纱，深色用暗色罩 ----
+  // 浅色取「同色相 + 高亮度 + 低饱和」做提亮纱，保住壁纸色温又把对比度拉到可读
+  root.style.setProperty('--wall-veil', dark
+    ? 'hsl(' + hue + ' ' + Math.round(bgS * 0.8) + '% 6%)'
+    : 'hsl(' + hue + ' ' + Math.round(clampNumber(bgS * 1.8, 0.06, 0.34, 0.2) * 100) + '% 97%)');
+
   dom.bgTint.style.opacity = state.config.settings.background.tint ? '1' : '0';
+  // 遮罩浓度依赖主题，取色/切主题后都要重算
+  applyWallpaperVars();
   // 取色结果进快照：下次开新标签页首帧即为同一套配色，不再有「先蓝后橙」的跳变
   patchBootCache({ palette: { r: rgb.r, g: rgb.g, b: rgb.b } });
 }
@@ -9998,11 +10471,15 @@ function applyPalette(rgb) {
 /** 撤销取色覆盖，回到主题自身配色。 */
 function clearPalette() {
   lastPalette = null;
+  lastPaletteLuma = null;
   const root = document.documentElement;
-  ['--accent', '--accent-soft', '--glow-1', '--glow-2', '--wall-tint'].forEach(function (name) {
+  ['--accent', '--accent-soft', '--glow-1', '--glow-2', '--wall-tint', '--wall-veil',
+    '--bg', '--surface', '--surface-strong', '--item-bg', '--input-bg',
+    '--card-surface', '--border', '--border-strong'].forEach(function (name) {
     root.style.removeProperty(name);
   });
   dom.bgTint.style.opacity = '0';
+  applyWallpaperVars();
   patchBootCache({ palette: null });
 }
 
@@ -10443,6 +10920,23 @@ function createCardElement(widget) {
     const target = event.target;
     if (target && typeof target.closest === 'function'
       && target.closest('.card-tool, .head-action, button, a, input, select, textarea')) return;
+
+    const ids = state.selection || [];
+    const inSelection = ids.indexOf(widget.id) !== -1;
+    // v19：Shift 点卡头 = 追加/取消该卡的多选状态，不触发拖动
+    if (event.shiftKey) {
+      event.preventDefault();
+      setSelection(inSelection
+        ? ids.filter(function (id) { return id !== widget.id; })
+        : ids.concat([widget.id]));
+      return;
+    }
+    // v19：已多选时按住任意一张卡头 → 整组平移（组内相对位置不变）
+    if (inSelection && ids.length > 1) {
+      startGroupDrag(event, selectedWidgets());
+      return;
+    }
+    if (ids.length) setSelection([]);
     startDrag(event, widget, card);
   });
   const body = el('div', 'card-body');
@@ -10795,6 +11289,303 @@ function startDrag(event, widget, card) {
   window.addEventListener('pointerup', onUp);
   window.addEventListener('pointercancel', onUp);
   paintDrop();
+}
+
+/* ------------------------------------------------------------------ */
+/* v19：编辑态框选（marquee）与多选整体移动                             */
+/*                                                                     */
+/* 需求：编辑模式下能像桌面一样拖出一个矩形框选多张卡片，再一起拖动。    */
+/* 设计取舍：                                                          */
+/*   - 拖动只走「相对位移 + 整组整体吸附」，不做逐卡自由挤压；          */
+/*   - 整组落位以「包围盒左上角」为锚点，整体平移后保证组内相对关系不变；*/
+/*   - 位移被夹在 [1, MAX_COLS] 内，越界时整组一起停住而不是变形；      */
+/*   - 与组外卡片的重叠沿用现有 nearestFreeSlot 的避让口径（见 groupSlot）*/
+/* ------------------------------------------------------------------ */
+
+/** 取当前选中的卡片（过滤掉已被删除的 id，避免旧 id 残留）。 */
+function selectedWidgets() {
+  const ids = state.selection || [];
+  if (!ids.length) return [];
+  return state.config.widgets.filter(function (widget) {
+    return ids.indexOf(widget.id) !== -1 && hasCoord(widget);
+  });
+}
+
+/** 重画所有卡片的选中态（只碰 class，不重建 DOM）。 */
+function paintSelection() {
+  const ids = state.selection || [];
+  widgetInstances.forEach(function (record, id) {
+    if (!record || !record.card) return;
+    record.card.classList.toggle('is-selected', ids.indexOf(id) !== -1);
+  });
+}
+
+function clearSelection() {
+  if (!state.selection || !state.selection.length) return;
+  state.selection = [];
+  paintSelection();
+  refreshEditHint();
+}
+
+function setSelection(ids) {
+  const next = [];
+  (ids || []).forEach(function (id) {
+    if (id && next.indexOf(id) === -1) next.push(id);
+  });
+  state.selection = next;
+  paintSelection();
+  refreshEditHint();
+}
+
+/** 编辑栏右侧的提示文字：多选时告诉用户还能怎么操作。 */
+function refreshEditHint() {
+  if (!dom.editBarHint) return;
+  const count = (state.selection || []).length;
+  if (state.editing && count > 1) {
+    dom.editBarHint.textContent = '已选 ' + count + ' 张 · 拖任意一张整体移动 · Esc 取消选择';
+    return;
+  }
+  if (state.editing && count === 1) {
+    dom.editBarHint.textContent = '已选 1 张 · 拖标题栏移动 · 按住 Shift 点卡头可多选';
+    return;
+  }
+  dom.editBarHint.textContent = '拖动卡片调位置 · 空白处框选多张可整体移动';
+}
+
+/** 卡片矩形（相对 grid 内容盒），用于框选命中判定。 */
+function cardRectInGrid(card) {
+  const gridRect = dom.grid.getBoundingClientRect();
+  const rect = card.getBoundingClientRect();
+  return {
+    left: rect.left - gridRect.left,
+    top: rect.top - gridRect.top,
+    right: rect.right - gridRect.left,
+    bottom: rect.bottom - gridRect.top
+  };
+}
+
+/**
+ * 空白处按下 → 拖出选框 → 框到的卡片全部选中（Shift 为追加）。
+ * 只在编辑态生效；点空白且不拖动视为「清空选择」。
+ */
+function startMarquee(event) {
+  if (!state.editing) return;
+  if (event.button !== 0 && event.pointerType === 'mouse') return;
+  // 阻止 pointerdown 派生的文本选择，否则拖动选框会把页面文字一起刷蓝
+  event.preventDefault();
+
+  ensureDragOverlay();
+  const gridRect = dom.grid.getBoundingClientRect();
+  const startX = event.clientX - gridRect.left;
+  const startY = event.clientY - gridRect.top;
+  const additive = event.shiftKey;
+  const base = additive ? (state.selection || []).slice() : [];
+
+  const box = el('div', 'grid-marquee');
+  box.hidden = true;
+  dom.grid.appendChild(box);
+  document.body.classList.add('is-marqueeing');
+
+  let dragging = false;
+
+  function onMove(moveEvent) {
+    const curX = moveEvent.clientX - gridRect.left;
+    const curY = moveEvent.clientY - gridRect.top;
+    const dx = curX - startX;
+    const dy = curY - startY;
+    // 3px 死区：单纯点击空白不该产生选框，也不该吞掉卡片内的正常点击
+    if (!dragging && Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+    dragging = true;
+    box.hidden = false;
+    box.style.left = Math.min(startX, curX) + 'px';
+    box.style.top = Math.min(startY, curY) + 'px';
+    box.style.width = Math.abs(dx) + 'px';
+    box.style.height = Math.abs(dy) + 'px';
+
+    const probe = {
+      left: Math.min(startX, curX),
+      top: Math.min(startY, curY),
+      right: Math.max(startX, curX),
+      bottom: Math.max(startY, curY)
+    };
+    const hit = [];
+    widgetInstances.forEach(function (record, id) {
+      if (!record || !record.card) return;
+      const r = cardRectInGrid(record.card);
+      // 相交即算选中（不要求完全包含），小卡片不容易漏选
+      if (r.left <= probe.right && probe.left <= r.right && r.top <= probe.bottom && probe.top <= r.bottom) {
+        hit.push(id);
+      }
+    });
+    setSelection(additive ? base.concat(hit) : hit);
+  }
+
+  function onUp() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    document.body.classList.remove('is-marqueeing');
+    if (box.parentNode) box.parentNode.removeChild(box);
+    // 空白处单击（没有拖出选框）→ 清空选择
+    if (!dragging && !additive) clearSelection();
+  }
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+}
+
+/** 组内所有卡片的包围盒（格子坐标）。 */
+function groupBounds(widgets) {
+  let x1 = Infinity;
+  let y1 = Infinity;
+  let x2 = -Infinity;
+  let y2 = -Infinity;
+  widgets.forEach(function (widget) {
+    const box = occupiedBox(widget);
+    x1 = Math.min(x1, box.x1);
+    y1 = Math.min(y1, box.y1);
+    x2 = Math.max(x2, box.x2);
+    y2 = Math.max(y2, box.y2);
+  });
+  return { x1: x1, y1: y1, x2: x2, y2: y2 };
+}
+
+/** 组外卡片占位，作为整组落位的避让参考。 */
+function outsideBoxes(widgets) {
+  const ids = widgets.map(function (w) { return w.id; });
+  const boxes = [];
+  state.config.widgets.forEach(function (other) {
+    if (ids.indexOf(other.id) !== -1 || !hasCoord(other)) return;
+    boxes.push(occupiedBox(other));
+  });
+  return boxes;
+}
+
+/**
+ * 整组拖动：所有选中卡片一起跟手平移，虚线框投影整组落位。
+ * 吸附只按整格位移，因此组内相对布局永远不变。
+ */
+function startGroupDrag(event, widgets) {
+  if (!state.editing || widgets.length < 2) return;
+  if (event.button !== 0 && event.pointerType === 'mouse') return;
+  event.preventDefault();
+  event.stopPropagation();
+  ensureDragOverlay();
+
+  const metrics = measureGridMetrics();
+  const gridStyle = window.getComputedStyle(dom.grid);
+  const padLeft = parseFloat(gridStyle.paddingLeft) || 0;
+  const padTop = parseFloat(gridStyle.paddingTop) || 0;
+  const colStep = metrics.colWidth + metrics.gap;
+  const rowStep = GRID_ROW_PX + metrics.gap;
+
+  const startX = event.clientX;
+  const startY = event.clientY;
+  const bounds = groupBounds(widgets);
+  const groupW = bounds.x2 - bounds.x1 + 1;
+  const groupH = bounds.y2 - bounds.y1 + 1;
+  const others = outsideBoxes(widgets);
+
+  const cards = [];
+  widgets.forEach(function (widget) {
+    const record = widgetInstances.get(widget.id);
+    if (!record) return;
+    cards.push({ card: record.card, originLeft: record.card.offsetLeft, originTop: record.card.offsetTop });
+    record.card.classList.add('is-group-dragging');
+  });
+
+  let dxCols = 0;
+  let dyRows = 0;
+  let dropMoved = false;
+  /** 投影算出的整组最终位移（列/行），松手直接用它落位，保证「所见即所存」 */
+  let finalShift = { x: 0, y: 0 };
+
+  dragPreview.hidden = false;
+  document.body.classList.add('is-dragging');
+
+  function paintGroupDrop() {
+    // 位移夹在合法范围内，整组一起停住
+    const maxDx = MAX_COLS - bounds.x2;
+    const minDx = 1 - bounds.x1;
+    const clampedDx = Math.min(maxDx, Math.max(minDx, dxCols));
+    const clampedDy = Math.max(1 - bounds.y1, dyRows);
+    dxCols = clampedDx;
+    dyRows = clampedDy;
+
+    const nextX = bounds.x1 + dxCols;
+    const nextY = bounds.y1 + dyRows;
+    // 组整体只用「组外卡片」做避让；组内重叠由相对布局保证不存在
+    const slot = nearestFreeSlot(groupW, groupH, others, nextX, nextY);
+    dropMoved = slot.moved;
+    const finalDx = slot.x - bounds.x1;
+    const finalDy = slot.y - bounds.y1;
+    finalShift = { x: finalDx, y: finalDy };
+
+    cards.forEach(function (item) {
+      item.card.style.transform = 'translate(' + (finalDx * colStep) + 'px,' + (finalDy * rowStep) + 'px)';
+    });
+
+    const left = padLeft + (slot.x - 1) * colStep;
+    const top = padTop + (slot.y - 1) * rowStep;
+    dragPreview.style.left = Math.max(0, left) + 'px';
+    dragPreview.style.top = Math.max(0, top) + 'px';
+    dragPreview.style.width = (groupW * metrics.colWidth + (groupW - 1) * metrics.gap) + 'px';
+    dragPreview.style.height = (groupH * GRID_ROW_PX + (groupH - 1) * metrics.gap) + 'px';
+    dragPreview.classList.toggle('is-clash', slot.moved);
+    dragPreview.hidden = false;
+
+    const gridRect = dom.grid.getBoundingClientRect();
+    resizeTip.hidden = false;
+    resizeTip.classList.add('show');
+    resizeTip.textContent = widgets.length + ' 张 · 列 ' + slot.x + ' · 行 ' + slot.y
+      + (slot.moved ? ' · 已自动避让' : '');
+    resizeTip.style.left = (gridRect.left + left + dragPreview.offsetWidth + 10) + 'px';
+    resizeTip.style.top = (gridRect.top + top + dragPreview.offsetHeight - 10) + 'px';
+  }
+
+  function onMove(moveEvent) {
+    const dx = moveEvent.clientX - startX;
+    const dy = moveEvent.clientY - startY;
+    dxCols = Math.round(dx / colStep);
+    dyRows = Math.round(dy / rowStep);
+    paintGroupDrop();
+  }
+
+  function onUp() {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
+    document.body.classList.remove('is-dragging');
+    dragPreview.hidden = true;
+    dragPreview.classList.remove('is-clash');
+    resizeTip.hidden = true;
+    resizeTip.classList.remove('show');
+
+    cards.forEach(function (item) { item.card.style.transform = ''; item.card.classList.remove('is-group-dragging'); });
+
+    // 直接用投影算出的位移落位，不再重新推一遍，避免「看到的位置」与「存下的位置」不一致
+    const shiftX = finalShift.x;
+    const shiftY = finalShift.y;
+
+    if (!shiftX && !shiftY) return;
+    widgets.forEach(function (widget) {
+      widget.x = clampCols(widget.x) + shiftX;
+      widget.y = Math.max(1, Math.round(Number(widget.y)) + shiftY);
+      const record = widgetInstances.get(widget.id);
+      if (record) applyCardSize(record.card, widget);
+      if (state.drawerOpen) refreshWidgetSizeFields(widget);
+    });
+    scheduleSave(0);
+    if (dropMoved) showToast('目标位置已被占用，已把 ' + widgets.length + ' 张卡片整体避让到 列 ' + (bounds.x1 + shiftX) + ' · 行 ' + (bounds.y1 + shiftY));
+  }
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+
+  // 初始就按 0 位移画一次，让帧率/尺寸立刻正确
+  paintGroupDrop();
 }
 
 /**
@@ -12110,6 +12901,10 @@ function setEditing(next) {
     closeWidgetModal();
     closeAddModal();
     closeSettingsModal();
+    // v19：框选状态只属于编辑态，退出时一并清掉（否则下次进编辑会看到旧的高亮）
+    state.selection = [];
+    paintSelection();
+    refreshEditHint();
   }
 }
 
@@ -13546,6 +14341,17 @@ function bindGlobalEvents() {
 
   dom.btnEditMode.addEventListener('click', function () { setEditing(!state.editing); });
   dom.btnExitEdit.addEventListener('click', function () { setEditing(false); });
+  // v19：编辑态下在空白网格里按下 → 框选多张卡片（点中卡片时由卡片自己的 pointerdown 处理）
+  dom.grid.addEventListener('pointerdown', function (event) {
+    if (!state.editing) return;
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    const target = event.target;
+    if (target && typeof target.closest === 'function' && target.closest('.card')) return;
+    // 落点投影框/缩放预览框也是 grid 的子节点，不能当成空白
+    if (target && target.classList && (target.classList.contains('card-drop-preview')
+      || target.classList.contains('grid-preview'))) return;
+    startMarquee(event);
+  });
   dom.btnAddWidgetModal.addEventListener('click', openAddModal);
   dom.btnUndoConfig.addEventListener('click', undoConfig);
   dom.btnGlobalSettings.addEventListener('click', openSettingsModal);
@@ -13650,6 +14456,8 @@ function bindGlobalEvents() {
       if (state.drawerOpen) { closeDrawer(); return; }
       // 文件夹浮层与日程浮层由各自组件管理，这里统一询问并关闭
       if (closeAnyWidgetPop()) return;
+      // v19：没有浮层可关时，先清掉框选，再按一次才退出编辑
+      if (state.editing && (state.selection || []).length) { clearSelection(); return; }
       return;
     }
 

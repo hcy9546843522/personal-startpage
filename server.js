@@ -466,6 +466,12 @@ function validateCountdown(events, at, problems) {
     } else if (Number.isNaN(Date.parse(event.target))) {
       problems.push(`${eat}.target 不是有效时间：${event.target}`);
     }
+    /**
+     * 计时方向：down（默认，倒数到目标）/ up（正计时，从目标时刻起累计）。
+     * 这里对非法值做宽容纠正而不是报错——方向只是展示偏好，
+     * 没必要因为一个手滑的字眼让整份配置保存失败。
+     */
+    if (event.direction !== 'up') event.direction = 'down';
   });
 }
 
@@ -2989,7 +2995,9 @@ function rssCacheSet(key, value) {
 }
 
 async function handleRss(req, res, query) {
-  const target = absoluteUrl(query.get('url') || '');
+  // 不能用 absoluteUrl()：它会把 http 强行改成 https，内网明文订阅源（feed-craft 等）
+  // 会因此 TLS 握手失败，前端只看到 "fetch failed"。订阅地址保持用户填写的原协议。
+  const target = typeof query.get('url') === 'string' ? query.get('url').trim() : '';
   if (!isHttpUrl(target)) {
     sendJson(res, 400, { ok: false, error: 'url 必须是合法的 http(s) 订阅地址' });
     return;
