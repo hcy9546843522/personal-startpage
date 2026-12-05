@@ -70,7 +70,9 @@ const DEFAULT_CONFIG = {
     // v22：万能请求允许访问的内网主机白名单（默认空 = 继续拦全部内网 IP）
     trustedLocalHosts: [],
     // v22：万能请求占位符密钥表，下发前端前掩码，保存时回填
-    secrets: {}
+    secrets: {},
+    // v25：消息收件箱自动过期（小时）。0 = 永不过期，到期消息在读取时隐藏并清理
+    messageTtlHours: 0
   },
   settings: {
     pageTitle: '我的起始页',
@@ -328,7 +330,7 @@ function validateGlobal(global, problems) {
   // 只保留白名单字段，避免前端回传的辅助字段（hasCookie 等）落盘
   Object.keys(global).forEach((key) => {
     if (key !== 'bilibiliCookie' && key !== 'bilibiliRefreshSec'
-      && key !== 'notifyToken' && key !== 'notifyForwardBarkUrl'
+      && key !== 'notifyToken' && key !== 'notifyForwardBarkUrl' && key !== 'messageTtlHours'
       && key !== 'trustedLocalHosts' && key !== 'secrets') delete global[key];
   });
 
@@ -357,6 +359,18 @@ function validateNotifyGlobal(global, problems) {
       problems.push('global.notifyForwardBarkUrl 必须是 http(s) 地址或留空');
     } else {
       global.notifyForwardBarkUrl = url;
+    }
+  }
+
+  // v25：消息自动过期（小时）。0 = 永不过期；未配置的旧 config.json 按 0 处理
+  if (global.messageTtlHours === undefined || global.messageTtlHours === null) {
+    global.messageTtlHours = 0;
+  } else {
+    const ttl = Number(global.messageTtlHours);
+    if (!Number.isFinite(ttl) || ttl < 0) {
+      problems.push('global.messageTtlHours 必须是 0 或正数（小时）');
+    } else {
+      global.messageTtlHours = Math.min(24 * 365, Math.round(ttl));
     }
   }
 }
@@ -2365,6 +2379,12 @@ async function handleFavicon(req, res, query) {
 
 const WEATHER_TTL_MS = 30 * 60 * 1000;
 /**
+ * v25：趋势图取数窗口。past_days 取满 7 天（趋势范围最大档是前 7 后 7），
+ * forecast_days = 今天 + 未来 7 天。两段合起来一次请求拿完，不多打上游。
+ */
+const WEATHER_PAST_DAYS = 7;
+const WEATHER_FORECAST_DAYS = 8;
+/**
  * 过期缓存的兜底期：上游抖动时宁可继续显示几小时前的天气，也不要让卡片
  * 头部整块变成「读取失败」。超过这个时长才彻底作废。
  */
@@ -2595,7 +2615,8 @@ async function buildWeather(city, key) {
       'wind_speed_10m,wind_direction_10m,visibility' +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
     // v8：单城市卡片要展示未来 3~4 天，拿满 5 天（含今天）再顺手截断
-    '&timezone=auto&forecast_days=5';
+    // v25：再往前多取 7 天，供「过去–今日–未来」趋势折线图对比
+    '&timezone=auto&past_days=' + WEATHER_PAST_DAYS + '&forecast_days=' + WEATHER_FORECAST_DAYS;
 
   let forecast;
   try {
@@ -2618,28 +2639,64 @@ async function buildWeather(city, key) {
   const daily = isPlainObject(forecast) && isPlainObject(forecast.daily) ? forecast.daily : null;
   const days = [];
 
+  /** v25：把 daily 的第 index 天整理成统一结构，历史段与预报段共用。 */
+  const readDay = (index) => {
+    const dayCode = Number(Array.isArray(daily.weather_code) ? daily.weather_code[index] : NaN);
+    const dayDetail = describeWeather(dayCode);
+    const popRaw = Array.isArray(daily.precipitation_probability_max)
+      ? Number(daily.precipitation_probability_max[index])
+      : NaN;
+    const maxRaw = Array.isArray(daily.temperature_2m_max) ? daily.temperature_2m_max[index] : null;
+    const minRaw = Array.isArray(daily.temperature_2m_min) ? daily.temperature_2m_min[index] : null;
+    return {
+      date: String(daily.time[index]),
+      code: dayCode,
+      text: dayDetail.text,
+      icon: dayDetail.icon,
+      max: maxRaw === null || maxRaw === undefined ? null : Number(maxRaw),
+      min: minRaw === null || minRaw === undefined ? null : Number(minRaw),
+      pop: Number.isFinite(popRaw) ? popRaw : null
+    };
+  };
+
+  // v25：past_days 把过去 N 天排在数组最前面，因此今天的下标就是 WEATHER_PAST_DAYS。
+  // 取不到这个下标（上游结构变化 / 只返回预报）时按 0 兜底，行为退化成旧版。
+  let todayIndex = WEATHER_PAST_DAYS;
   if (daily && Array.isArray(daily.time)) {
-    // 取 5 天（今天 + 未来 4 天），前端单城市卡片展示未来 3~4 天
-    daily.time.slice(0, 5).forEach((date, index) => {
-      const dayCode = Number(Array.isArray(daily.weather_code) ? daily.weather_code[index] : NaN);
-      const dayDetail = describeWeather(dayCode);
-      const popRaw = Array.isArray(daily.precipitation_probability_max)
-        ? Number(daily.precipitation_probability_max[index])
-        : NaN;
-      days.push({
-        date: String(date),
-        code: dayCode,
-        text: dayDetail.text,
-        icon: dayDetail.icon,
-        max: Array.isArray(daily.temperature_2m_max) ? Number(daily.temperature_2m_max[index]) : null,
-        min: Array.isArray(daily.temperature_2m_min) ? Number(daily.temperature_2m_min[index]) : null,
-        pop: Number.isFinite(popRaw) ? popRaw : null
-      });
+    if (todayIndex >= daily.time.length) todayIndex = 0;
+  } else {
+    todayIndex = 0;
+  }
+
+  if (daily && Array.isArray(daily.time)) {
+    // 今日起 5 天（今天 + 未来 4 天），前端单城市卡片展示未来 3~4 天
+    daily.time.slice(todayIndex, todayIndex + 5).forEach((date, offset) => {
+      days.push(readDay(todayIndex + offset));
     });
   }
 
-  // 今日高低温：daily 的第 0 项就是今天（forecast_days 含当天）
+  // 今日高低温：daily 的「今天」项（forecast_days 含当天）
   const today = days.length ? days[0] : null;
+
+  /**
+   * v25：趋势对比数据。past 为过去最多 7 天（升序、不含今天），
+   * forecast 为今天起最多 8 天（升序、第 0 项是今天）。
+   * 任何一段缺失都留空数组，前端据此优雅降级为不画折线图。
+   */
+  const trend = { past: [], forecast: [] };
+  if (daily && Array.isArray(daily.time) && daily.time.length) {
+    for (let i = 0; i < todayIndex; i += 1) {
+      const entry = readDay(i);
+      if (Number.isFinite(entry.max) || Number.isFinite(entry.min)) trend.past.push(entry);
+    }
+    // 只留最近 7 天，避免上游 past_days 变多时把图撑爆
+    trend.past = trend.past.slice(-7);
+    const futureEnd = Math.min(daily.time.length, todayIndex + 8);
+    for (let i = todayIndex; i < futureEnd; i += 1) {
+      const entry = readDay(i);
+      if (Number.isFinite(entry.max) || Number.isFinite(entry.min)) trend.forecast.push(entry);
+    }
+  }
 
   return {
     ok: true,
@@ -2661,6 +2718,8 @@ async function buildWeather(city, key) {
     text: detail.text,
     icon: detail.icon,
     daily: days,
+    // v25：过去–今日–未来趋势对比（旧缓存没有这个字段，前端会自动不画图）
+    trend: trend,
     fetchedAt: Date.now()
   };
 }
@@ -3889,6 +3948,42 @@ async function loadMessages() {
   return list.map(sanitizeStoredMessage).filter(Boolean).slice(0, MESSAGES_MAX);
 }
 
+/**
+ * v25：消息自动过期（global.messageTtlHours，小时）。0 / 未配置 = 永不过期。
+ * 返回毫秒；非法值按 0 处理，保证旧 config.json 行为完全不变。
+ */
+function messageTtlMs(config) {
+  const hours = config && config.global ? Number(config.global.messageTtlHours) : 0;
+  if (!Number.isFinite(hours) || hours <= 0) return 0;
+  return Math.min(24 * 365, Math.round(hours)) * 60 * 60 * 1000;
+}
+
+/** 单条消息是否已过期（createdAt 不可解析时视为不过期，避免误删）。 */
+function isExpiredMessage(item, ttlMs, now) {
+  if (!ttlMs || !item) return false;
+  const at = Date.parse(item.createdAt);
+  if (Number.isNaN(at)) return false;
+  return now - at >= ttlMs;
+}
+
+/**
+ * v25：清理过期消息。只在确实有消息被清掉时才落盘，
+ * 因此每次 GET 顺手调用也不会产生无意义的写放大。
+ */
+async function purgeExpiredMessages(ttlMs) {
+  if (!ttlMs) return null;
+  return queueMessagesTask(async () => {
+    const list = await loadMessages();
+    const now = Date.now();
+    const kept = list.filter((item) => !isExpiredMessage(item, ttlMs, now));
+    if (kept.length !== list.length) {
+      await writeJsonAtomic(MESSAGES_FILE, { items: kept, updatedAt: new Date().toISOString() });
+      log(`消息收件箱清理过期消息：${list.length - kept.length} 条`);
+    }
+    return kept;
+  });
+}
+
 /** 串行执行收件箱的「读-改-写」，避免并发推送互相覆盖。 */
 function queueMessagesTask(task) {
   const run = () => task();
@@ -4104,7 +4199,18 @@ async function handleNotify(req, res, pathSegments, searchParams) {
   }
 
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const list = await loadMessages();
+    // v25：读取前先按配置的 TTL 清理过期消息（TTL=0 时直接返回，不触发任何写盘）
+    const ttl = messageTtlMs(config);
+    let list;
+    if (ttl) {
+      try {
+        list = await purgeExpiredMessages(ttl);
+      } catch (err) {
+        log(`清理过期消息失败（继续返回现有列表）：${err.message}`);
+        list = null;
+      }
+    }
+    if (!list) list = await loadMessages();
     const filterTopic = (searchParams.get('topic') || topic || '').trim();
     const onlyUnread = searchParams.get('unread') === '1';
     let scoped = filterTopic ? list.filter((item) => item.topic === filterTopic) : list;

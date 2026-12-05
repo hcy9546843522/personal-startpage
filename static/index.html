@@ -2427,6 +2427,22 @@ body.is-editing .wx-city-link { pointer-events: none; }
 /* v13：预报图标放大，温度最小字号提到 12.5px */
 .wx-day-icon { font-size: calc(20px * var(--content-scale, 1)); line-height: 1.3; }
 .wx-day-temp { font-size: calc(12.5px * var(--content-scale, 1)); font-variant-numeric: tabular-nums; }
+/* v25：过去–今日–未来温度趋势折线图（原生 SVG）。
+   容器 flex:none、内部 SVG 100% 撑满，由 JS 按真实可用高度决定显示与高度，
+   矮卡片整体隐藏，因此绝不会出现内部滚动条。 */
+.wx-trend { flex: none; min-height: 0; margin-top: 8px; }
+.wx-trend[hidden] { display: none !important; }
+.wx-trend svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.wx-trend-band { fill: var(--accent); opacity: .07; }
+.wx-trend-past { fill: none; stroke: var(--accent); stroke-width: 1.6; opacity: .45; stroke-linecap: round; stroke-linejoin: round; }
+.wx-trend-future { fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wx-trend-guide { stroke: var(--accent); opacity: .38; stroke-width: 1; stroke-dasharray: 3 3; }
+.wx-trend-dot { fill: var(--surface-strong, var(--bg)); stroke: var(--accent); stroke-width: 1.5; }
+.wx-trend-dot.is-today { fill: var(--accent); stroke: var(--surface-strong, #fff); stroke-width: 1.6; }
+.wx-trend-temp { fill: var(--text); opacity: .72; font-size: 10px; font-variant-numeric: tabular-nums; }
+.wx-trend-temp.is-today { fill: var(--accent); opacity: 1; font-weight: 700; }
+.wx-trend-date { fill: var(--muted); opacity: .85; font-size: 9.5px; font-variant-numeric: tabular-nums; }
+.wx-trend-date.is-today { fill: var(--accent); opacity: 1; font-weight: 600; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
 .radio-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .radio-row input { accent-color: var(--accent); cursor: pointer; }
@@ -2577,6 +2593,25 @@ input[type="range"].slider {
 }
 .settings-group:first-child { margin-top: 0; }
 .wallpaper-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* v25：全局设置里的密钥键值对列表（新增 / 删除行） */
+.secret-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.secret-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.secret-row .input { min-width: 0; }
+.secret-row .secret-key { flex: 0 1 38%; font-variant-numeric: tabular-nums; }
+.secret-row .secret-val { flex: 1 1 auto; }
+.secret-del {
+  flex: none; width: 28px; height: 28px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 8px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted); font: inherit; font-size: 14px; cursor: pointer;
+  transition: border-color .15s ease, color .15s ease, background-color .15s ease;
+}
+.secret-del:hover { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.secret-empty { padding: 8px 2px; font-size: 12.5px; color: var(--muted); }
+/* 触摸端没有 hover：密钥删除按钮常驻可见可点，桌面端悬停时高亮 */
+@media (hover: none) {
+  .secret-del { color: var(--text); border-color: var(--border-strong); }
+}
 .engine-row, .cw-item, .evt-row, .sub-card {
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -3350,6 +3385,26 @@ input[type="range"].slider {
   width: 3px; height: 58%; border-radius: 999px;
   transform: translateY(-50%); background: var(--accent);
 }
+/* v25：未读卡片右侧的轻量「标为已读」快捷按钮。
+   桌面端默认极低调、悬停整行才清晰高亮；触屏端（无 hover）常驻可见。 */
+.ni-ack {
+  flex: none; width: 20px; height: 20px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--muted);
+  font: inherit; font-size: calc(12px * var(--content-scale, 1)); line-height: 1;
+  cursor: pointer; opacity: 0;
+  transition: opacity .14s ease, color .14s ease, border-color .14s ease, background-color .14s ease;
+}
+.ni-item:hover .ni-ack,
+.ni-item:focus-within .ni-ack { opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+.ni-ack:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.ni-ack:active { transform: scale(.92); }
+.ni-ack:disabled { opacity: .4; cursor: default; }
+@media (hover: none) {
+  /* 触摸设备没有悬停：快捷按钮常驻，拇指可直接点 */
+  .ni-ack { opacity: 1; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 34%, transparent); }
+}
 .ni-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .ni-lvl {
   flex: none; padding: 0 6px; border-radius: 999px;
@@ -3439,6 +3494,8 @@ input[type="range"].slider {
 }
 .ni-chip:hover { border-color: var(--border-strong); color: var(--text); }
 .ni-chip.is-active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; }
+/* v25：三态筛选与频道筛选之间的细分隔线 */
+.ni-chip-sep { flex: none; width: 1px; height: 16px; margin: 0 2px; background: var(--border); }
 .ni-act {
   padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
   background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
@@ -3946,6 +4003,8 @@ const FALLBACK_CONFIG = {
     // v21：消息收件箱（留空 token = 不鉴权；留空 Bark 地址 = 不转发）
     notifyToken: '',
     notifyForwardBarkUrl: '',
+    // v25：消息自动过期（小时），0 = 永不过期
+    messageTtlHours: 0,
     // v22：万能请求的内网白名单与占位符密钥
     trustedLocalHosts: [],
     secrets: {},
@@ -4748,6 +4807,11 @@ function normalizeGlobal(raw) {
   // v21/v22：这几个字段全部可选，缺省就是「关闭 / 空」，旧配置照样能加载
   const notifyToken = typeof source.notifyToken === 'string' ? source.notifyToken : '';
   const notifyForwardBarkUrl = typeof source.notifyForwardBarkUrl === 'string' ? source.notifyForwardBarkUrl : '';
+  // v25：消息自动过期（小时），0 = 永不过期；旧配置没有该字段时同样按 0
+  const ttlRaw = Number(source.messageTtlHours);
+  const messageTtlHours = Number.isFinite(ttlRaw) && ttlRaw > 0
+    ? Math.min(24 * 365, Math.round(ttlRaw))
+    : 0;
   const trustedLocalHosts = Array.isArray(source.trustedLocalHosts)
     ? source.trustedLocalHosts.filter(function (item) { return typeof item === 'string'; })
     : [];
@@ -4761,6 +4825,7 @@ function normalizeGlobal(raw) {
       : base.bilibiliRefreshSec,
     notifyToken: notifyToken,
     notifyForwardBarkUrl: notifyForwardBarkUrl,
+    messageTtlHours: messageTtlHours,
     trustedLocalHosts: trustedLocalHosts,
     secrets: secrets,
     hasCookie: hasCookieFlag,
@@ -6086,9 +6151,8 @@ registerWidget('calendar', {
         closeCalendarPop();
       };
       document.addEventListener('keydown', onKey, true);
-      scrim.addEventListener('click', function (event) {
-        if (event.target === scrim) closeCalendarPop();
-      });
+      // v25：按下与松开都落在遮罩本身才关闭，输入框内划选滑出边界不会误关
+      bindScrimClose(scrim, closeCalendarPop);
 
       calendarPop = {
         scrim: scrim,
@@ -10219,9 +10283,8 @@ function openQuickFolderPop(folder, owner) {
     closeQuickFolderPop();
   };
   document.addEventListener('keydown', onKey, true);
-  scrim.addEventListener('click', function (event) {
-    if (event.target === scrim) closeQuickFolderPop();
-  });
+  // v25：按下与松开都落在遮罩本身才关闭，拖拽划选不会误关文件夹浮层
+  bindScrimClose(scrim, closeQuickFolderPop);
 
   quickFolderPop = { scrim: scrim, ownerId: ownerId || '', onKey: onKey };
   // 下一帧加 show，让过渡动画生效
@@ -11184,6 +11247,21 @@ function buildWeatherDetailUrl(cfg, payload) {
     .replace('{lon}', encodeURIComponent(names.lon));
 }
 
+/**
+ * v25：趋势对比范围。0 = 关闭，3 / 7 / 15 = 前后各 1 / 3 / 7 天。
+ * 旧配置没有该字段时按默认 7 天。定义在模块级：卡片渲染与参数设置编辑器共用。
+ */
+function trendRangeOf(target) {
+  const cfg = target && target.config ? target.config : {};
+  const raw = cfg.trendRange;
+  if (raw === undefined || raw === null || raw === '') return 7;
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  if (num <= 3) return 3;
+  if (num <= 7) return 7;
+  return 15;
+}
+
 registerWidget('weather', {
   label: '天气',
   description: '城市实时天气与未来几天趋势（Open-Meteo，免 Key）',
@@ -11250,6 +11328,8 @@ registerWidget('weather', {
     // 详情区与预报区的引用，供分级显隐反复切换
     let statsEl = null;
     let daysGridEl = null;
+    // v25：温度趋势折线图容器（卡片够高才展示，矮卡整体隐藏）
+    let trendEl = null;
 
     /**
      * v18：天气渲染指纹。
@@ -11267,7 +11347,14 @@ registerWidget('weather', {
           ? payload.daily.map(function (day) {
               return day ? [day.date, day.icon, day.max, day.min] : null;
             })
-          : []
+          : [],
+        // v25：趋势数据同样进指纹，避免只有历史段变化时折线图停在旧线上
+        payload.trend && Array.isArray(payload.trend.past)
+          ? payload.trend.past.map(function (day) { return day ? [day.date, day.max, day.min] : null; })
+          : null,
+        payload.trend && Array.isArray(payload.trend.forecast)
+          ? payload.trend.forecast.map(function (day) { return day ? [day.date, day.max, day.min] : null; })
+          : null
       ]);
     }
 
@@ -11338,6 +11425,256 @@ registerWidget('weather', {
           });
         }
       }
+
+      // 上面几块显隐落定后再算趋势图还剩多少高度
+      layoutTrend();
+    }
+
+    /**
+     * v25：趋势折线图的容器高度。
+     * 只吃「其他区块排完之后剩下的高度」：够一行温度数字 + 一行日期才显示，
+     * 否则整块隐藏 —— 因此矮卡片永远不会被撑出内部滚动条。
+     */
+    function layoutTrend() {
+      if (!trendEl) return;
+      const range = trendRangeOf(widget);
+      const data = lastPayload && lastPayload.trend ? lastPayload.trend : null;
+      const pastAll = data && Array.isArray(data.past) ? data.past : [];
+      const futureAll = data && Array.isArray(data.forecast) ? data.forecast : [];
+      // 关掉 / 旧缓存没有 trend / 一侧完全没有数据（今日无法居中）→ 不画
+      if (!range || pastAll.length < 1 || futureAll.length < 2) {
+        trendEl.hidden = true;
+        return;
+      }
+
+      const scale = effectiveContentScale(widget);
+      // 先把自己藏起来再量其他区块，避免上一轮高度影响本轮判断
+      trendEl.hidden = true;
+      const bodyH = bodyInnerHeight();
+      if (!bodyH) return;
+
+      let used = 0;
+      Array.prototype.forEach.call(root.children, function (node) {
+        if (node === trendEl || node.hidden) return;
+        const rect = node.getBoundingClientRect();
+        if (!rect.height) return;
+        const style = window.getComputedStyle(node);
+        used += rect.height + (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0);
+      });
+
+      // 行框下沿再留 8px 与主区呼吸，同时也是 .wx-trend 的 margin-top
+      const avail = bodyH - used - 8 * scale;
+      // 少于 44px 画不出「线 + 数字 + 日期」三层，宁可整块让位
+      if (avail < 44 * scale) {
+        trendEl.hidden = true;
+        return;
+      }
+      trendEl.hidden = false;
+      trendEl.style.height = Math.round(Math.min(avail, 168 * scale)) + 'px';
+      drawTrend(range);
+    }
+
+    /**
+     * v25：原生 SVG 绘制「过去 – 今日 – 未来」温度趋势。
+     *   - 主线取日最高温；过去段同色但半透明，未来段为主线；
+     *   - 今日节点高亮圆点 + 垂直虚线，永远落在画布正中央；
+     *   - 未来段每日标注紧凑温度数字与极简日期（日号），点太密时隔点标注；
+     *   - 未来段用日最高 / 最低温之间的淡色区间带交代温差。
+     */
+    function drawTrend(range) {
+      if (!trendEl) return;
+      const data = lastPayload && lastPayload.trend ? lastPayload.trend : null;
+      if (!data) return;
+      const width = Math.round(trendEl.clientWidth);
+      const height = Math.round(trendEl.clientHeight);
+      if (width < 80 || height < 40) return;
+
+      const half = Math.floor(range / 2);
+      const pastAll = Array.isArray(data.past) ? data.past : [];
+      const futureAll = Array.isArray(data.forecast) ? data.forecast : [];
+      // 两侧取同样多的天数，今日才会精确居中；数据不足时一起收窄
+      const back = Math.min(half, pastAll.length);
+      const ahead = Math.min(half, Math.max(0, futureAll.length - 1));
+      const span = Math.min(back, ahead);
+      if (span < 1) {
+        trendEl.hidden = true;
+        return;
+      }
+      const past = pastAll.slice(pastAll.length - span);
+      const future = futureAll.slice(0, span + 1);
+      const series = past.concat(future);
+      const todayIndex = past.length;
+
+      const NS = 'http://www.w3.org/2000/svg';
+      const make = function (tag, attrs) {
+        const node = document.createElementNS(NS, tag);
+        Object.keys(attrs).forEach(function (key) { node.setAttribute(key, attrs[key]); });
+        return node;
+      };
+
+      const svg = make('svg', {
+        width: String(width),
+        height: String(height),
+        viewBox: '0 0 ' + width + ' ' + height,
+        role: 'img',
+        'aria-label': '过去与未来 ' + series.length + ' 天温度趋势'
+      });
+
+      // ---- 纵向标尺：所有点的高 / 低温包络，上下各留 15% 呼吸 ----
+      const highs = [];
+      const lows = [];
+      series.forEach(function (day) {
+        if (day && Number.isFinite(day.max)) highs.push(day.max);
+        if (day && Number.isFinite(day.min)) lows.push(day.min);
+      });
+      if (!highs.length) return;
+      let yMax = Math.max.apply(null, highs);
+      let yMin = lows.length ? Math.min.apply(null, lows) : Math.min.apply(null, highs);
+      if (yMax === yMin) {
+        yMax += 2;
+        yMin -= 2;
+      } else {
+        const pad = Math.max(1.5, (yMax - yMin) * 0.15);
+        yMax += pad;
+        yMin -= pad;
+      }
+
+      const scale = effectiveContentScale(widget);
+      const padX = 9;
+      const padTop = 15 * scale;
+      const padBottom = 14 * scale;
+      const plotW = Math.max(10, width - padX * 2);
+      const plotH = Math.max(8, height - padTop - padBottom);
+      const xOf = function (index) {
+        return series.length <= 1 ? padX + plotW / 2 : padX + (plotW * index) / (series.length - 1);
+      };
+      const yOf = function (value) {
+        return padTop + ((yMax - value) / (yMax - yMin)) * plotH;
+      };
+
+      const highPoints = series.map(function (day, index) {
+        const value = day && Number.isFinite(day.max)
+          ? day.max
+          : (day && Number.isFinite(day.min) ? day.min : null);
+        return { x: xOf(index), y: value === null ? null : yOf(value) };
+      });
+      const lowPoints = series.map(function (day, index) {
+        return day && Number.isFinite(day.min) ? { x: xOf(index), y: yOf(day.min) } : null;
+      });
+
+      /** 中点控制的三次贝塞尔：曲线平滑且不会像 Catmull-Rom 那样过冲。 */
+      const smoothPath = function (points) {
+        const pts = points.filter(function (pt) { return pt; });
+        if (!pts.length) return '';
+        if (pts.length === 1) return 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+        let d = 'M' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+        for (let i = 1; i < pts.length; i += 1) {
+          const prev = pts[i - 1];
+          const cur = pts[i];
+          const mid = (prev.x + cur.x) / 2;
+          d += ' C' + mid.toFixed(1) + ' ' + prev.y.toFixed(1)
+            + ',' + mid.toFixed(1) + ' ' + cur.y.toFixed(1)
+            + ',' + cur.x.toFixed(1) + ' ' + cur.y.toFixed(1);
+        }
+        return d;
+      };
+
+      // ---- 未来段温差区间带（最高温与最低温之间） ----
+      const bandTop = future.map(function (day, offset) { return highPoints[todayIndex + offset]; });
+      const bandBottom = future.map(function (day, offset) { return lowPoints[todayIndex + offset]; });
+      const bandValid = bandTop.every(function (pt) { return pt && pt.y !== null; })
+        && bandBottom.every(function (pt) { return pt && pt.y !== null; });
+      if (bandValid && bandTop.length > 1) {
+        let band = 'M' + bandTop[0].x.toFixed(1) + ' ' + bandTop[0].y.toFixed(1);
+        bandTop.slice(1).forEach(function (pt) { band += ' L' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1); });
+        bandBottom.slice().reverse().forEach(function (pt) { band += ' L' + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1); });
+        band += ' Z';
+        svg.appendChild(make('path', { d: band, class: 'wx-trend-band' }));
+      }
+
+      // ---- 过去段：柔和半透明，末端连到今日点；未来段：主线 ----
+      const pastLine = smoothPath(highPoints.slice(0, todayIndex + 1));
+      if (pastLine) svg.appendChild(make('path', { d: pastLine, class: 'wx-trend-past' }));
+      const futureLine = smoothPath(highPoints.slice(todayIndex));
+      if (futureLine) svg.appendChild(make('path', { d: futureLine, class: 'wx-trend-future' }));
+
+      // ---- 今日垂直参考线（在圆点之下） ----
+      const todayX = xOf(todayIndex);
+      svg.appendChild(make('line', {
+        x1: todayX.toFixed(1), y1: String(Math.max(0, padTop - 4)),
+        x2: todayX.toFixed(1), y2: String(height - padBottom),
+        class: 'wx-trend-guide'
+      }));
+
+      // ---- 节点：未来段每日小圆点，今日加大并高亮 ----
+      highPoints.slice(todayIndex).forEach(function (pt, offset) {
+        if (!pt || pt.y === null) return;
+        const isToday = offset === 0;
+        svg.appendChild(make('circle', {
+          cx: pt.x.toFixed(1), cy: pt.y.toFixed(1),
+          r: isToday ? '3.6' : '2.1',
+          class: 'wx-trend-dot' + (isToday ? ' is-today' : '')
+        }));
+      });
+
+      // ---- 标注密度：按真实像素间距自适应 ----
+      // 窄卡片 + 15 天范围时点距会小到 20px 出头，硬画满 8 个「温度 + 日期」必然糊成一片。
+      // 因此按点距决定隔几个点标一次；「今日」是锚点，任何时候都标。
+      const gapX = series.length > 1 ? plotW / (series.length - 1) : plotW;
+      const labelStep = Math.max(1, Math.ceil(20 / Math.max(1, gapX)));
+      // 带星期的「7 周一」约 27px 宽，点距不够时退回只写日号
+      const showWeekday = gapX >= 30;
+
+      // ---- 温度数字：未来段每点上方；点数过密时隔点标注 ----
+      future.forEach(function (day, offset) {
+        const pt = highPoints[todayIndex + offset];
+        if (!pt || pt.y === null || !Number.isFinite(day.max)) return;
+        const isToday = offset === 0;
+        if (!isToday && offset % labelStep !== 0) return;
+        const text = make('text', {
+          x: pt.x.toFixed(1),
+          y: String(Math.max(9, pt.y - (isToday ? 7 : 5.5))),
+          'text-anchor': 'middle',
+          class: 'wx-trend-temp' + (isToday ? ' is-today' : '')
+        });
+        text.textContent = String(Math.round(day.max)) + '°';
+        svg.appendChild(text);
+      });
+
+      // ---- 日期：只标未来段，今日写「今日」，其余用日号保持极简 ----
+      const weekNames = ['日', '一', '二', '三', '四', '五', '六'];
+      future.forEach(function (day, offset) {
+        const pt = highPoints[todayIndex + offset];
+        if (!pt) return;
+        const isToday = offset === 0;
+        if (!isToday && offset % labelStep !== 0) return;
+        let label = '';
+        if (isToday) {
+          label = '今日';
+        } else {
+          const parsed = new Date(day.date + 'T00:00:00');
+          label = Number.isNaN(parsed.getTime())
+            ? String(day.date || '').slice(5)
+            : String(parsed.getDate());
+        }
+        if (!label) return;
+        const text = make('text', {
+          x: pt.x.toFixed(1),
+          y: String(height - 3),
+          'text-anchor': 'middle',
+          class: 'wx-trend-date' + (isToday ? ' is-today' : '')
+        });
+        text.textContent = label;
+        // 星期只给今日之后的首个被标注点，且点距够宽才加，避免底部拥挤
+        if (!isToday && offset === labelStep && showWeekday) {
+          const parsed = new Date(day.date + 'T00:00:00');
+          if (!Number.isNaN(parsed.getTime())) text.textContent = label + ' 周' + weekNames[parsed.getDay()];
+        }
+        svg.appendChild(text);
+      });
+
+      trendEl.textContent = '';
+      trendEl.appendChild(svg);
     }
 
     /**
@@ -11348,7 +11685,8 @@ registerWidget('weather', {
       dropDaysFitter();
       statsEl = null;
       daysGridEl = null;
-      Array.prototype.slice.call(root.querySelectorAll('.wx-sub, .wx-stats, .wx-days, .fit-more')).forEach(function (node) {
+      trendEl = null;
+      Array.prototype.slice.call(root.querySelectorAll('.wx-sub, .wx-stats, .wx-days, .wx-trend, .fit-more')).forEach(function (node) {
         node.remove();
       });
     }
@@ -11449,6 +11787,13 @@ registerWidget('weather', {
         });
         root.appendChild(grid);
       }
+
+      // v25：趋势折线图容器。具体画不画、画多高由 layoutTrend() 按剩余高度决定，
+      // 因此在 render 里只建一个隐形的空壳，绝不主动往外撑高。
+      const trend = el('div', 'wx-trend');
+      trend.hidden = true;
+      trendEl = trend;
+      root.appendChild(trend);
 
       // 数据就位后按当前真实高度决定展示到哪一档
       applyHeightTier();
@@ -11552,7 +11897,9 @@ registerWidget('weather', {
       // 尺寸变化：先重判高度档位（决定显隐哪些区块），再重算预报行截断
       resize: function () {
         applyHeightTier();
+        // 预报行截断会改变占高，趋势图必须等它定稿后再量一次剩余空间
         if (daysFitter) daysFitter.refit();
+        layoutTrend();
       },
       update: function (next) {
         widget = next;
@@ -11564,7 +11911,10 @@ registerWidget('weather', {
           clearExtras();
           main.hidden = true;
           load(false);
+          return;
         }
+        // v25：趋势范围 / 内容缩放变了都要重排一次，否则折线图停在旧尺寸
+        applyHeightTier();
       },
       destroy: function () {
         mounted = false;
@@ -11631,6 +11981,30 @@ registerWidget('weather', {
     });
     wrap.appendChild(formField('城市名跳转地址', linkInput,
       '点天气卡上的城市名会打开这个页面。可用占位符 {city} / {lat} / {lon}，例如 weather.com 的十天预报页。留空则用默认值。'));
+
+    // v25：温度趋势对比范围。卡片够高时在底部画「过去 – 今日 – 未来」折线图；
+    // 0 = 关闭，图表不绘制也不占高度。
+    const trendSelect = el('select', 'input');
+    [['0', '关闭'],
+      ['3', '3 天（前 1 后 1）'],
+      ['7', '7 天（前 3 后 3，默认）'],
+      ['15', '15 天（前 7 后 7）']
+    ].forEach(function (pair) {
+      const option = el('option', null, pair[1]);
+      option.value = pair[0];
+      trendSelect.appendChild(option);
+    });
+    const trendNow = trendRangeOf(widget);
+    trendSelect.value = String(trendNow);
+    trendSelect.addEventListener('change', function () {
+      const value = Number(trendSelect.value) || 0;
+      // 0 必须显式写入：字段缺失时 trendRangeOf 会退回默认 7 天，直接 delete 会让「关闭」失效
+      cfg.trendRange = value;
+      // 范围只影响本卡渲染，重绘走组件自己的 update 通道
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('温度趋势对比范围', trendSelect,
+      '在卡片底部画一条「过去 – 今日 – 未来」最高温折线，今日居中并高亮。卡片太矮时自动隐藏，不会出现内部滚动条。'));
 
     return wrap;
   }
@@ -11718,6 +12092,8 @@ const messageCenter = (function () {
   let subLine = null;
   let chipRow = null;
   let activeTopic = '';
+  // v25：全部 / 未读 / 已读 三态筛选，卡片主面板只留未读，历史记录来这里翻
+  let activeFilter = 'all';
   let cache = { items: [], unread: 0, total: 0 };
   let busy = false;
 
@@ -11765,9 +12141,8 @@ const messageCenter = (function () {
     panel.appendChild(foot);
 
     scrim.appendChild(panel);
-    scrim.addEventListener('click', function (event) {
-      if (event.target === scrim) close();
-    });
+    // v25：按下与松开都落在遮罩本身才关闭，消息列表内划选文本不会误关消息中心
+    bindScrimClose(scrim, close);
     document.body.appendChild(scrim);
   }
 
@@ -11783,6 +12158,20 @@ const messageCenter = (function () {
 
   function renderChips() {
     chipRow.textContent = '';
+    // v25：先出「全部 / 未读 / 已读」三态筛选——卡片主面板只显示未读，
+    // 已读历史统一来这里翻，避免卡片里越堆越长。
+    const filters = [['all', '全部'], ['unread', '未读'], ['read', '已读']];
+    filters.forEach(function (pair) {
+      const chip = el('button', 'ni-chip' + (activeFilter === pair[0] ? ' is-active' : ''), pair[1]);
+      chip.type = 'button';
+      chip.addEventListener('click', function () {
+        activeFilter = pair[0];
+        render();
+      });
+      chipRow.appendChild(chip);
+    });
+    chipRow.appendChild(el('span', 'ni-chip-sep'));
+
     const topics = [];
     cache.items.forEach(function (item) {
       if (topics.indexOf(item.topic) === -1) topics.push(item.topic);
@@ -11796,7 +12185,7 @@ const messageCenter = (function () {
       });
       chipRow.appendChild(chip);
     };
-    mk('', '全部 ' + pct(cache.total));
+    mk('', '全部频道 ' + pct(cache.total));
     topics.slice(0, 8).forEach(function (topic) {
       const count = cache.items.filter(function (item) { return item.topic === topic; }).length;
       mk(topic, topic + ' ' + pct(count));
@@ -11854,11 +12243,20 @@ const messageCenter = (function () {
     renderChips();
     subLine.textContent = cache.total + ' 条 · ' + cache.unread + ' 条未读';
     body.textContent = '';
-    const list = activeTopic
+    // v25：先按 topic 收窄，再按 全部 / 未读 / 已读 三态过滤
+    const scoped = activeTopic
       ? cache.items.filter(function (item) { return item.topic === activeTopic; })
       : cache.items;
+    const list = scoped.filter(function (item) {
+      if (activeFilter === 'unread') return !item.read;
+      if (activeFilter === 'read') return item.read;
+      return true;
+    });
     if (!list.length) {
-      body.appendChild(el('p', 'ni-empty', activeTopic ? '这个频道还没有消息。' : '收件箱是空的。'));
+      let emptyText = activeTopic ? '这个频道还没有消息。' : '收件箱是空的。';
+      if (scoped.length && activeFilter === 'unread') emptyText = '没有未读消息。';
+      if (scoped.length && activeFilter === 'read') emptyText = '还没有已读记录。';
+      body.appendChild(el('p', 'ni-empty', emptyText));
       return;
     }
     list.forEach(function (item) {
@@ -11996,7 +12394,44 @@ registerWidget('notification_inbox', {
       tickerNode.style.setProperty('--ni-dur', Math.max(14, Math.min(90, chars * 0.42)) + 's');
     }
 
+    /**
+     * v25：卡片主面板的数据源 —— 只保留未读消息。
+     * 已读历史不占主面板，改由点卡片标题 / 右上角角标打开消息中心查看与删除。
+     */
+    function unreadItems() {
+      return payload.items.filter(function (item) { return !item.read; });
+    }
+
+    /**
+     * v25：快捷「标为已读」。先乐观地从主面板移除（点击即时生效、不等网络），
+     * 请求失败再把服务端真实状态拉回来回滚。
+     */
+    async function ackMessage(item) {
+      if (!item || item.read) return;
+      payload = {
+        items: payload.items.filter(function (row) { return row.id !== item.id; }),
+        unread: Math.max(0, payload.unread - 1),
+        total: Math.max(0, payload.total - 1)
+      };
+      renderedSig = '';
+      render();
+      try {
+        const response = await fetch('/api/notify/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: [item.id] })
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        // 成功后再广播，别的收件箱卡片与消息中心一起刷新
+        notifyInboxChanged();
+      } catch (err) {
+        showToast('标记已读失败：' + (err && err.message ? err.message : '网络异常'), 'error');
+        load(false, true);
+      }
+    }
+
     function render() {
+      const unread = unreadItems();
       const sig = JSON.stringify({
         mode: mode(),
         unread: payload.unread,
@@ -12022,6 +12457,11 @@ registerWidget('notification_inbox', {
       tickerNode.hidden = shape !== 'ticker';
 
       if (shape === 'ticker') {
+        // v25：跑马灯同样只滚未读，读过的标题不再反复路过
+        if (!unread.length) {
+          showState('暂无未读消息。点标题或右上角角标查看全部记录。');
+          return;
+        }
         fillTicker();
         return;
       }
@@ -12039,38 +12479,54 @@ registerWidget('notification_inbox', {
 
       if (shape === 'mini') {
         miniNode.textContent = '';
-        const latest = payload.items[0];
+        const latest = unread.length ? unread[0] : null;
         miniNode.appendChild(el('span', 'ni-count' + (payload.unread ? '' : ' is-zero'),
           payload.unread > 99 ? '99+' : String(payload.unread)));
-        const title = el('span', 'ni-mini-title', latest.title || '(无标题)');
+        // 没有未读时明确写「暂无未读」，而不是继续展示已读旧标题
+        const title = el('span', 'ni-mini-title', latest ? (latest.title || '(无标题)') : '暂无未读消息');
         miniNode.appendChild(title);
-        const time = el('span', 'ni-mini-time', fmtFeedTime(latest.createdAt));
-        miniNode.appendChild(time);
+        if (latest) {
+          const time = el('span', 'ni-mini-time', fmtFeedTime(latest.createdAt));
+          miniNode.appendChild(time);
+        }
         miniNode.onclick = function () { messageCenter.open(''); };
         miniNode.style.cursor = 'pointer';
         return;
       }
 
-      // 标准 / 大卡片：紧凑列表，未读高亮
+      // 标准 / 大卡片：紧凑列表，只列未读消息
+      if (!unread.length) {
+        showState('暂无未读消息。点标题或右上角角标查看全部记录。');
+        return;
+      }
       const maxRows = tier === 'lg' ? 8 : 4;
       listNode.textContent = '';
-      payload.items.slice(0, maxRows).forEach(function (item) {
-        const row = el('div', 'ni-item' + (item.read ? '' : ' is-unread'));
+      unread.slice(0, maxRows).forEach(function (item) {
+        const row = el('div', 'ni-item is-unread');
         row.title = item.body || item.title || '';
         const line = el('div', 'ni-line');
         line.appendChild(el('span', 'ni-lvl' + (item.level !== 'info' ? ' is-' + item.level : ''), notifyLevelText(item.level)));
         line.appendChild(el('span', 'ni-title', item.title || '(无标题)'));
         line.appendChild(el('span', 'ni-time', fmtFeedTime(item.createdAt)));
+        // v25：行尾轻量快捷按钮，点一下即标为已读并从主面板移除
+        const ack = el('button', 'ni-ack', '✓');
+        ack.type = 'button';
+        ack.title = '标为已读';
+        ack.setAttribute('aria-label', '把「' + (item.title || '消息') + '」标为已读');
+        ack.addEventListener('click', function (event) {
+          // 不要冒泡成「打开链接 / 打开消息中心」
+          event.stopPropagation();
+          event.preventDefault();
+          ack.disabled = true;
+          ackMessage(item);
+        });
+        line.appendChild(ack);
         row.appendChild(line);
         if (item.body && tier !== 'sm') row.appendChild(el('div', 'ni-text', item.body));
-        row.addEventListener('click', function () {
-          if (!item.read) {
-            fetch('/api/notify/read', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ ids: [item.id] })
-            }).then(function () { notifyInboxChanged(); }).catch(function () {});
-          }
+        row.addEventListener('click', function (event) {
+          // 点在快捷按钮上时由按钮自己处理，行不再二次响应
+          if (event.target && typeof event.target.closest === 'function' && event.target.closest('.ni-ack')) return;
+          ackMessage(item);
           if (item.url && /^https?:\/\//i.test(item.url)) {
             window.open(item.url, '_blank', 'noopener');
           } else {
@@ -12079,8 +12535,8 @@ registerWidget('notification_inbox', {
         });
         listNode.appendChild(row);
       });
-      if (payload.total > maxRows) {
-        const more = el('button', 'fit-more', '+' + (payload.total - maxRows) + ' 条');
+      if (unread.length > maxRows) {
+        const more = el('button', 'fit-more', '+' + (unread.length - maxRows) + ' 条未读');
         more.type = 'button';
         more.addEventListener('click', function (event) {
           event.stopPropagation();
@@ -12194,6 +12650,34 @@ registerWidget('notification_inbox', {
       ctx.notifyChange();
     });
     wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '默认 60 秒，0 表示关闭自动刷新。'));
+
+    // v25：消息自动过期。这是全局配置（global.messageTtlHours），所有收件箱卡片共用；
+    // 服务端在每次读取消息前按此 TTL 清理，0 = 永不过期（旧配置的默认行为）。
+    const ttlSelect = el('select', 'input');
+    const ttlPresets = [['0', '永不过期'], ['1', '1 小时'], ['24', '24 小时'], ['168', '7 天']];
+    ttlPresets.forEach(function (pair) {
+      const option = el('option', null, pair[1]);
+      option.value = pair[0];
+      ttlSelect.appendChild(option);
+    });
+    const ttlNow = Number(state.config.global.messageTtlHours) > 0
+      ? Math.round(Number(state.config.global.messageTtlHours))
+      : 0;
+    ttlSelect.value = ttlNow ? String(ttlNow) : '0';
+    if (ttlNow && !ttlPresets.some(function (pair) { return Number(pair[0]) === ttlNow; })) {
+      // 配置文件里已是自定义值：补一个选项并选中，避免打开设置就把用户的值悄悄改掉
+      const custom = el('option', null, ttlNow + ' 小时（当前）');
+      custom.value = String(ttlNow);
+      ttlSelect.appendChild(custom);
+      ttlSelect.value = String(ttlNow);
+    }
+    ttlSelect.addEventListener('change', function () {
+      const hours = Math.max(0, Math.round(Number(ttlSelect.value) || 0));
+      state.config.global.messageTtlHours = hours;
+      scheduleSave();
+    });
+    wrap.appendChild(formField('消息自动过期', ttlSelect,
+      '全局生效：超过设定时长的消息会在下次读取时由服务端清理。选「永不过期」则一直保留（最多 200 条）。'));
 
     wrap.appendChild(el('p', 'form-hint',
       '外部推送示例：POST /api/notify/<频道>/<标题>/<正文>（Bark 风格）；'
@@ -14482,7 +14966,7 @@ function buildProxyGlobalFields() {
     scheduleSave();
   });
   wrap.appendChild(formField('信任主机（每行一个）', hostsArea,
-    '默认拦截全部内网 / 回环地址，防止万能请求被当成内网探测器。只在这里登记的 host:port 才会放行，例如 192.168.10.50:8123。'));
+    '默认拦截全部内网 / 回环地址，防止万能请求被当成内网探测器。只在这里登记的 host:port 才会放行，例如 192.168.1.10:8123。'));
 
   // ---- 密钥表：KEY = 值 ----
   const secretsArea = el('textarea', 'input');
@@ -15230,6 +15714,57 @@ function watchOverlayScrollLock() {
   return observer;
 }
 
+/* ---------------- 遮罩点击关闭守卫（拖拽划选误关闭修复） ---------------- */
+
+/**
+ * v25：遮罩（backdrop / scrim）点击关闭守卫。
+ *
+ * 旧写法 `scrim.addEventListener('click', e => { if (e.target === scrim) close(); })`
+ * 有一个隐蔽缺陷：在弹窗输入框里按下鼠标划选文本，拖出弹窗边界后在遮罩上松开时，
+ * 浏览器会把 click 派发到 mousedown / mouseup 的共同祖先 —— 正好就是遮罩本身，
+ * `e.target === scrim` 成立，正在编辑的面板被误关。
+ *
+ * 这里改为记录「按下起点」：只有 pointerdown 与 pointerup 都精确落在遮罩背景
+ * 本身时才关闭。在面板内起笔、滑出边界松开（或反过来）一律不关；
+ * 关闭按钮与 Esc 不受影响。鼠标 / 触摸 / 手写笔统一走 pointer 事件。
+ *
+ * @param {Element} scrim 遮罩节点
+ * @param {Function} close 关闭回调
+ * @returns {Function|null} 解绑函数（动态创建的浮层在销毁时可调用）
+ */
+function bindScrimClose(scrim, close) {
+  if (!scrim || typeof close !== 'function') return null;
+  // 同一次按下-松开内有效：只有按在遮罩背景上才布防
+  let armed = false;
+
+  function onDown(event) {
+    // 只认主键（鼠标左键 / 触摸 / 笔），右键与中键不触发关闭
+    armed = event.button === 0 && event.target === scrim;
+  }
+
+  function onUp(event) {
+    if (!armed) return;
+    armed = false;
+    // 松开时也必须落在遮罩背景本身；落在面板内（含从面板划出再划回）不关闭
+    if (event.target !== scrim) return;
+    close(event);
+  }
+
+  function onCancel() {
+    armed = false;
+  }
+
+  scrim.addEventListener('pointerdown', onDown);
+  scrim.addEventListener('pointerup', onUp);
+  scrim.addEventListener('pointercancel', onCancel);
+
+  return function unbindScrimClose() {
+    scrim.removeEventListener('pointerdown', onDown);
+    scrim.removeEventListener('pointerup', onUp);
+    scrim.removeEventListener('pointercancel', onCancel);
+  };
+}
+
 function renderDrawer() {
   renderGlobalForm();
   renderGlobalExtra();
@@ -15588,6 +16123,10 @@ function renderSettingsModal() {
 
   dom.settingsBody.appendChild(buildWallpaperSection(settings));
 
+  // v25：万能请求的高级配置（内网白名单 + 占位符密钥），与抽屉里的「全局配置」同源
+  dom.settingsBody.appendChild(buildTrustedHostsSection());
+  dom.settingsBody.appendChild(buildSecretsSection());
+
   // 布局复位：一键回到推荐的 24 列首屏排布（只动坐标，不动内容）
   dom.settingsBody.appendChild(buildLayoutSection());
 
@@ -15599,6 +16138,184 @@ function renderSettingsModal() {
 }
 
 /** 全局设置里的「配置备份」区：导出当前配置 / 从 JSON 文件导入恢复。 */
+/**
+ * v25：受信任内网白名单（global.trustedLocalHosts）。
+ * 与抽屉里的同名字段同源，这里提供更宽松的输入方式：每行一个，或逗号分隔。
+ */
+function buildTrustedHostsSection() {
+  const wrap = el('div');
+  wrap.appendChild(el('div', 'settings-group', '万能请求 · 内网白名单'));
+
+  const global = state.config.global;
+  if (!Array.isArray(global.trustedLocalHosts)) global.trustedLocalHosts = [];
+
+  const hostsArea = el('textarea', 'input');
+  hostsArea.rows = 3;
+  hostsArea.spellcheck = false;
+  hostsArea.autocomplete = 'off';
+  hostsArea.placeholder = '192.168.1.10:8123\n10.0.0.5:3000, ha.local:8123';
+  hostsArea.value = global.trustedLocalHosts.join('\n');
+  hostsArea.addEventListener('input', function () {
+    const seen = [];
+    hostsArea.value
+      .split(/[\n,，;；]+/)
+      .map(function (line) { return line.trim().toLowerCase().replace(/\/+$/, ''); })
+      .filter(function (line) { return line && /^[a-z0-9.:[\]_-]{1,120}$/.test(line); })
+      .forEach(function (host) {
+        if (seen.indexOf(host) === -1) seen.push(host);
+      });
+    global.trustedLocalHosts = seen.slice(0, 50);
+    scheduleSave();
+  });
+
+  wrap.appendChild(formField('受信任内网主机（每行一个，或逗号分隔）', hostsArea,
+    '留空 = 继续拦截全部内网 / 回环地址。只放行这里登记过的 host:port（例：192.168.1.10:8123）；只写主机名则放行该主机的任意端口。'));
+  return wrap;
+}
+
+/**
+ * v25：全局凭据密钥（global.secrets）键值对列表。
+ * 已保存的值由后端掩码下发（••••••xx），前端原样回传即「不修改」；
+ * 聚焦掩码框后直接输入新值会整体替换，点行尾 × 删除该键。
+ */
+function buildSecretsSection() {
+  const wrap = el('div');
+  wrap.appendChild(el('div', 'settings-group', '万能请求 · 占位符密钥'));
+
+  const global = state.config.global;
+  if (!global.secrets || typeof global.secrets !== 'object' || Array.isArray(global.secrets)) {
+    global.secrets = {};
+  }
+
+  const list = el('div', 'secret-list');
+  wrap.appendChild(list);
+
+  /** 掩码前缀判定：与服务端 maskSecret 共用同一前缀。 */
+  function masked(value) {
+    return typeof value === 'string' && value.indexOf(COOKIE_MASK_PREFIX) === 0;
+  }
+
+  /** 把当前 global.secrets 重绘成一行一个键值对。 */
+  function paint() {
+    list.textContent = '';
+    const keys = Object.keys(global.secrets);
+    if (!keys.length) {
+      list.appendChild(el('p', 'secret-empty', '还没有配置密钥。点下方「+ 新增密钥」添加，例如 HA_TOKEN。'));
+      return;
+    }
+    keys.forEach(function (key) {
+      const row = el('div', 'secret-row');
+
+      const keyInput = el('input', 'input secret-key');
+      keyInput.type = 'text';
+      keyInput.maxLength = 64;
+      keyInput.spellcheck = false;
+      keyInput.autocomplete = 'off';
+      keyInput.placeholder = 'KEY';
+      keyInput.value = key;
+      keyInput.title = '占位符名称，仅支持字母 / 数字 / 下划线';
+      keyInput.addEventListener('change', function () {
+        const nextKey = keyInput.value.trim();
+        if (!/^[A-Za-z0-9_]{1,64}$/.test(nextKey)) {
+          showToast('密钥名只能是字母 / 数字 / 下划线', 'error');
+          keyInput.value = key;
+          return;
+        }
+        if (nextKey === key) return;
+        if (Object.prototype.hasOwnProperty.call(global.secrets, nextKey)) {
+          showToast('密钥名「' + nextKey + '」已存在', 'error');
+          keyInput.value = key;
+          return;
+        }
+        // 改名 = 保留原值搬到新键名下
+        const value = global.secrets[key];
+        delete global.secrets[key];
+        global.secrets[nextKey] = value;
+        paint();
+        scheduleSave();
+      });
+
+      const valueInput = el('input', 'input secret-val');
+      valueInput.type = 'text';
+      valueInput.spellcheck = false;
+      valueInput.autocomplete = 'off';
+      valueInput.maxLength = 4096;
+      valueInput.value = global.secrets[key] || '';
+      const isMaskedValue = masked(global.secrets[key]);
+      valueInput.placeholder = isMaskedValue ? '已保存（保持不动即不修改）' : '真实值';
+      if (isMaskedValue) valueInput.title = '已保存的密钥只显示掩码；聚焦后直接输入可整体替换，清空则删除该密钥的值';
+      valueInput.addEventListener('focus', function () {
+        // 掩码串不该被局部编辑：聚焦即全选，用户输入会整体覆盖
+        if (masked(valueInput.value)) valueInput.select();
+      });
+      valueInput.addEventListener('input', function () {
+        const raw = valueInput.value;
+        // 仍是掩码（用户没改）→ 保留掩码占位，服务端据此回填真实值
+        if (masked(raw)) {
+          global.secrets[key] = raw;
+        } else {
+          global.secrets[key] = raw.trim().slice(0, 4096);
+        }
+        scheduleSave();
+      });
+
+      const del = el('button', 'secret-del', '×');
+      del.type = 'button';
+      del.title = '删除该密钥';
+      del.setAttribute('aria-label', '删除密钥 ' + key);
+      del.addEventListener('click', function () {
+        delete global.secrets[key];
+        paint();
+        scheduleSave();
+      });
+
+      row.appendChild(keyInput);
+      row.appendChild(valueInput);
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+  }
+
+  paint();
+
+  const actions = el('div', 'wallpaper-actions');
+  const addBtn = el('button', 'btn btn-ghost btn-sm', '+ 新增密钥');
+  addBtn.type = 'button';
+  addBtn.addEventListener('click', function () {
+    // 生成一个不冲突的占位键名，用户随即可以改名
+    let index = Object.keys(global.secrets).length + 1;
+    let key = 'KEY_' + index;
+    while (Object.prototype.hasOwnProperty.call(global.secrets, key)) {
+      index += 1;
+      key = 'KEY_' + index;
+    }
+    global.secrets[key] = '';
+    paint();
+    const inputs = list.querySelectorAll('.secret-key');
+    if (inputs.length) {
+      const last = inputs[inputs.length - 1];
+      last.focus();
+      last.select();
+    }
+  });
+  actions.appendChild(addBtn);
+  wrap.appendChild(actions);
+
+  const hint = el('p', 'form-hint');
+  function paintHint() {
+    const keys = Object.keys(global.secrets);
+    const maskedCount = keys.filter(function (key) { return masked(global.secrets[key]); }).length;
+    hint.textContent = keys.length
+      ? '共 ' + keys.length + ' 个密钥' + (maskedCount ? '，其中 ' + maskedCount + ' 个以掩码显示（不修改即沿用原值）' : '')
+        + '。在万能请求里写 {{KEY}}，由后端在发请求前替换成真实值。'
+      : '在万能请求的 URL / 请求头 / 请求体里写 {{KEY}}，由后端在发请求前替换成真实值；明文永远不会下发到浏览器。';
+  }
+  paintHint();
+  wrap.appendChild(hint);
+
+  return wrap;
+}
+
 /** 全局设置里的「布局」区：一键恢复推荐排布。 */
 function buildLayoutSection() {
   const wrap = el('div');
@@ -15619,11 +16336,11 @@ function buildConfigBackupSection() {
   wrap.appendChild(el('div', 'settings-group', '配置备份'));
 
   const actions = el('div', 'wallpaper-actions');
-  const exportBtn = el('button', 'btn btn-ghost btn-sm', '导出 JSON 备份');
+  const exportBtn = el('button', 'btn btn-ghost btn-sm', '导出配置（下载 config.json）');
   exportBtn.type = 'button';
   exportBtn.addEventListener('click', exportConfigFile);
 
-  const importBtn = el('button', 'btn btn-ghost btn-sm', '从 JSON 导入恢复');
+  const importBtn = el('button', 'btn btn-ghost btn-sm', '导入配置（选择 JSON 文件）');
   importBtn.type = 'button';
 
   const fileInput = el('input');
@@ -15641,25 +16358,85 @@ function buildConfigBackupSection() {
   actions.appendChild(importBtn);
   wrap.appendChild(actions);
   wrap.appendChild(fileInput);
+
+  // v25：也可以直接粘贴 JSON 文本导入（没有本地文件时更方便，手机上尤其如此）
+  const pasteArea = el('textarea', 'input');
+  pasteArea.rows = 4;
+  pasteArea.spellcheck = false;
+  pasteArea.autocomplete = 'off';
+  pasteArea.placeholder = '在这里粘贴 config.json 的内容，然后点「导入粘贴的配置」';
+  const pasteBtn = el('button', 'btn btn-ghost btn-sm', '导入粘贴的配置');
+  pasteBtn.type = 'button';
+  pasteBtn.addEventListener('click', function () {
+    importConfigText(pasteArea.value, function () { pasteArea.value = ''; });
+  });
+  const pasteActions = el('div', 'wallpaper-actions');
+  pasteActions.appendChild(pasteBtn);
+  wrap.appendChild(formField('或粘贴配置文本', pasteArea,
+    '与选择文件等效：粘贴整份 JSON 后点按钮导入。导入会整体覆盖当前页面配置，导入前后都会自动落盘。'));
+  wrap.appendChild(pasteActions);
+
   wrap.appendChild(el('p', 'form-hint',
-    '导出下载当前完整配置（B 站 Cookie 以掩码形式导出，不含明文）；导入会整体覆盖当前页面配置，导入前后都会自动落盘。'));
+    '导出的 config.json 中 B 站 Cookie、notifyToken 与占位符密钥一律以掩码形式写出，不含任何明文凭据；'
+    + '导入时掩码占位符会被自动过滤，绝不会用别的实例的掩码覆盖本机真实密钥。'));
   return wrap;
 }
 
-/** 把当前 config 下载成 JSON 文件。 */
+/** 凭据字段统一掩码前缀判定（与服务端 maskCookie / maskSecret 的视觉前缀一致）。 */
+function isMaskedSecretValue(value) {
+  return typeof value === 'string' && value.indexOf(COOKIE_MASK_PREFIX) === 0;
+}
+
+/**
+ * v25：生成可安全下载的配置副本。
+ *   - 明文 Cookie / notifyToken / secrets 就地换成掩码（永不把明文写进下载文件）；
+ *   - 去掉 hasCookie / hasSessData / hasNotifyToken 这类只供前端渲染的辅助字段。
+ */
+function buildExportableConfig() {
+  const copy = clone(state.config);
+  const global = copy.global && typeof copy.global === 'object' ? copy.global : null;
+  if (global) {
+    if (typeof global.bilibiliCookie === 'string' && global.bilibiliCookie.trim()
+      && !isMaskedSecretValue(global.bilibiliCookie)) {
+      global.bilibiliCookie = maskCookie(global.bilibiliCookie);
+    }
+    if (typeof global.notifyToken === 'string' && global.notifyToken.trim()
+      && !isMaskedSecretValue(global.notifyToken)) {
+      // 短串不暴露任何可见字符，与服务端 maskSecret 同一策略
+      global.notifyToken = global.notifyToken.length <= 8
+        ? COOKIE_MASK_PREFIX
+        : COOKIE_MASK_PREFIX + global.notifyToken.slice(-2);
+    }
+    if (global.secrets && typeof global.secrets === 'object' && !Array.isArray(global.secrets)) {
+      Object.keys(global.secrets).forEach(function (key) {
+        const value = global.secrets[key];
+        if (typeof value !== 'string') return;
+        if (isMaskedSecretValue(value)) return;
+        global.secrets[key] = !value.trim()
+          ? ''
+          : (value.length <= 8 ? COOKIE_MASK_PREFIX : COOKIE_MASK_PREFIX + value.slice(-2));
+      });
+    }
+    delete global.hasCookie;
+    delete global.hasSessData;
+    delete global.hasNotifyToken;
+  }
+  return copy;
+}
+
+/** 把当前 config 下载成 JSON 文件（文件名固定 config.json，便于识别与再导入）。 */
 function exportConfigFile() {
   try {
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const blob = new Blob([JSON.stringify(state.config, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(buildExportableConfig(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'startpage-config-' + stamp + '.json';
+    link.download = 'config.json';
     document.body.appendChild(link);
     link.click();
     link.remove();
     window.setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-    showToast('已导出配置文件');
+    showToast('已导出 config.json（凭据均为掩码）');
   } catch (err) {
     showToast('导出失败：' + (err && err.message ? err.message : '未知错误'), 'error');
   }
@@ -15669,22 +16446,78 @@ function exportConfigFile() {
 function importConfigFile(file) {
   const reader = new FileReader();
   reader.onload = function () {
-    let parsed;
-    try {
-      parsed = JSON.parse(String(reader.result || ''));
-    } catch (err) {
-      showToast('JSON 解析失败：' + (err && err.message ? err.message : '格式错误'), 'error');
-      return;
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      showToast('配置文件根节点必须是 JSON 对象', 'error');
-      return;
-    }
-    if (!window.confirm('导入会整体覆盖当前页面配置（卡片、设置与日程），确定继续吗？')) return;
-    applyImportedConfig(parsed);
+    importConfigText(String(reader.result || ''));
   };
   reader.onerror = function () { showToast('读取文件失败', 'error'); };
   reader.readAsText(file);
+}
+
+/**
+ * v25：解析并导入配置文本（文件与粘贴共用）。
+ * 掩码占位符一律不写回：沿用本机当前值（同为掩码），交给服务端按「掩码 = 不修改」回填真实凭据。
+ * @param {string} text JSON 文本
+ * @param {Function} [onDone] 导入成功后的回调（用于清空粘贴框）
+ */
+function importConfigText(text, onDone) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(text || ''));
+  } catch (err) {
+    showToast('JSON 解析失败：' + (err && err.message ? err.message : '格式错误'), 'error');
+    return;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    showToast('配置文件根节点必须是 JSON 对象', 'error');
+    return;
+  }
+  if (!window.confirm('导入会整体覆盖当前页面配置（卡片、设置与日程），确定继续吗？')) return;
+  applyImportedConfig(dropImportedMasks(parsed));
+  if (typeof onDone === 'function') onDone();
+}
+
+/**
+ * v25：过滤导入配置里的掩码占位符。
+ * 掩码不是真实值：直接导入会覆盖掉本机的真实凭据。这里统一换回本机当前字段
+ * （本机也是掩码，原样回传即「不修改」）；本机没有该字段则移除，避免写入空掩码。
+ */
+function dropImportedMasks(raw) {
+  const source = JSON.parse(JSON.stringify(raw));
+  const currentGlobal = state.config && state.config.global && typeof state.config.global === 'object'
+    ? state.config.global
+    : {};
+  const global = source.global && typeof source.global === 'object' && !Array.isArray(source.global)
+    ? source.global
+    : null;
+  if (!global) return source;
+
+  ['bilibiliCookie', 'notifyToken'].forEach(function (key) {
+    if (!isMaskedSecretValue(global[key])) return;
+    if (typeof currentGlobal[key] === 'string' && currentGlobal[key]) {
+      global[key] = currentGlobal[key];
+    } else {
+      delete global[key];
+    }
+  });
+
+  if (global.secrets && typeof global.secrets === 'object' && !Array.isArray(global.secrets)) {
+    const currentSecrets = currentGlobal.secrets && typeof currentGlobal.secrets === 'object'
+      ? currentGlobal.secrets
+      : {};
+    Object.keys(global.secrets).forEach(function (key) {
+      if (!isMaskedSecretValue(global.secrets[key])) return;
+      if (Object.prototype.hasOwnProperty.call(currentSecrets, key)) {
+        global.secrets[key] = currentSecrets[key];
+      } else {
+        delete global.secrets[key];
+      }
+    });
+  }
+
+  // 辅助渲染字段不是持久字段，导入时一并剔除
+  delete global.hasCookie;
+  delete global.hasSessData;
+  delete global.hasNotifyToken;
+  return source;
 }
 
 /** 导入后重建整页：主题 / 标题 / 背景 / 全部卡片，然后立即保存。 */
@@ -16721,7 +17554,8 @@ function bindBookmarkBridge() {
 function bindGlobalEvents() {
   if (dom.btnOpenSettings) dom.btnOpenSettings.addEventListener('click', openDrawer);
   dom.btnCloseSettings.addEventListener('click', closeDrawer);
-  dom.scrim.addEventListener('click', closeDrawer);
+  // v25：抽屉遮罩同样只认「按下+松开都在遮罩本身」，在抽屉表单里划选文字滑出边界不关闭
+  bindScrimClose(dom.scrim, closeDrawer);
 
   dom.btnEditMode.addEventListener('click', function () { setEditing(!state.editing); });
   dom.btnExitEdit.addEventListener('click', function () { setEditing(false); });
@@ -16743,11 +17577,8 @@ function bindGlobalEvents() {
 
   if (dom.btnBookmarks) dom.btnBookmarks.addEventListener('click', openBookmarks);
   if (dom.bmClose) dom.bmClose.addEventListener('click', closeBookmarks);
-  if (dom.bmScrim) {
-    dom.bmScrim.addEventListener('click', function (event) {
-      if (event.target === dom.bmScrim) closeBookmarks();
-    });
-  }
+  // v25：按下与松开都落在遮罩本身才关闭，书签搜索框内划选文本不会误关浮层
+  if (dom.bmScrim) bindScrimClose(dom.bmScrim, closeBookmarks);
   if (dom.bmRefresh) {
     dom.bmRefresh.addEventListener('click', async function () {
       dom.bmRefresh.disabled = true;
@@ -16803,21 +17634,18 @@ function bindGlobalEvents() {
 
   dom.addModalClose.addEventListener('click', closeAddModal);
   dom.addModalCancel.addEventListener('click', closeAddModal);
-  dom.addModalScrim.addEventListener('click', function (event) {
-    if (event.target === dom.addModalScrim) closeAddModal();
-  });
+  // v25：拖拽划选（在面板内按下、滑出边界松开）不再误关
+  bindScrimClose(dom.addModalScrim, closeAddModal);
   dom.addModalConfirm.addEventListener('click', confirmAddWidget);
 
   dom.settingsClose.addEventListener('click', closeSettingsModal);
-  dom.settingsScrim.addEventListener('click', function (event) {
-    if (event.target === dom.settingsScrim) closeSettingsModal();
-  });
+  // v25：拖拽划选（在面板内按下、滑出边界松开）不再误关
+  bindScrimClose(dom.settingsScrim, closeSettingsModal);
 
   dom.widgetModalClose.addEventListener('click', closeWidgetModal);
   dom.widgetModalDone.addEventListener('click', closeWidgetModal);
-  dom.widgetModalScrim.addEventListener('click', function (event) {
-    if (event.target === dom.widgetModalScrim) closeWidgetModal();
-  });
+  // v25：拖拽划选（在面板内按下、滑出边界松开）不再误关
+  bindScrimClose(dom.widgetModalScrim, closeWidgetModal);
 
   dom.btnTheme.addEventListener('click', function () {
     state.config.settings.theme = resolvedTheme() === 'dark' ? 'light' : 'dark';
