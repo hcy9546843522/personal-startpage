@@ -22,6 +22,8 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
+// v23：宿主机与服务在线探针只读原生 os 指标（不使用任何第三方系统信息库）
+const os = require('node:os');
 
 const APP_ROOT = __dirname;
 const STATIC_DIR = path.join(APP_ROOT, 'static');
@@ -35,6 +37,16 @@ const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const BOOKMARKS_FILE = path.join(DATA_DIR, 'bookmarks.json');
 const BOOKMARKS_MAX_NODES = 8000;
 const BOOKMARKS_MAX_DEPTH = 16;
+/** v21：统一消息收件箱（Bark / ntfy / 通用 Webhook 都往这里塞），滚动保留最近 N 条 */
+const MESSAGES_FILE = path.join(DATA_DIR, 'messages.json');
+const MESSAGES_MAX = 200;
+const MESSAGE_BODY_MAX = 4000;
+const MESSAGE_TITLE_MAX = 200;
+const MESSAGE_TOPIC_MAX = 60;
+/** v23：宿主机与服务探针（只读；短时缓存，避免多卡片 / 多标签轮询把主机刷爆） */
+const SYSTEM_MONITOR_TTL_MS = 5000;
+const SYSTEM_PROBE_TIMEOUT_MS = 3500;
+const SYSTEM_PROBE_MAX = 24;
 
 /**
  * 配置版本：
@@ -50,7 +62,15 @@ const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
   global: {
     bilibiliCookie: '',
-    bilibiliRefreshSec: 120
+    bilibiliRefreshSec: 120,
+    // v21：消息收件箱鉴权（留空 = 不鉴权，局域网内网使用）
+    notifyToken: '',
+    // v21：收到消息后异步转发到指定 Bark 地址（留空 = 不转发）
+    notifyForwardBarkUrl: '',
+    // v22：万能请求允许访问的内网主机白名单（默认空 = 继续拦全部内网 IP）
+    trustedLocalHosts: [],
+    // v22：万能请求占位符密钥表，下发前端前掩码，保存时回填
+    secrets: {}
   },
   settings: {
     pageTitle: '我的起始页',
@@ -192,6 +212,21 @@ function isMaskedCookie(value) {
   return typeof value === 'string' && value.startsWith(COOKIE_MASK_PREFIX);
 }
 
+/**
+ * v21/v22：通用密钥掩码（notifyToken、global.secrets）。
+ * 与 Cookie 同一视觉前缀，前端据此判断「原样回传 = 不修改」。
+ */
+function maskSecret(raw) {
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  if (!value) return '';
+  if (value.length <= 8) return COOKIE_MASK_PREFIX;
+  return COOKIE_MASK_PREFIX + value.slice(-2);
+}
+
+function isMaskedSecret(value) {
+  return typeof value === 'string' && value.startsWith(COOKIE_MASK_PREFIX);
+}
+
 /** 从 Cookie 串里判断是否包含 SESSDATA（B 站鉴权必需）。 */
 function hasSessData(cookie) {
   return typeof cookie === 'string' && /(^|;\s*)SESSDATA=/i.test(cookie);
@@ -292,8 +327,76 @@ function validateGlobal(global, problems) {
 
   // 只保留白名单字段，避免前端回传的辅助字段（hasCookie 等）落盘
   Object.keys(global).forEach((key) => {
-    if (key !== 'bilibiliCookie' && key !== 'bilibiliRefreshSec') delete global[key];
+    if (key !== 'bilibiliCookie' && key !== 'bilibiliRefreshSec'
+      && key !== 'notifyToken' && key !== 'notifyForwardBarkUrl'
+      && key !== 'trustedLocalHosts' && key !== 'secrets') delete global[key];
   });
+
+  validateNotifyGlobal(global, problems);
+  validateProxyGlobal(global, problems);
+}
+
+/** v21：消息收件箱的全局配置（全部可选，缺省即关闭）。 */
+function validateNotifyGlobal(global, problems) {
+  if (global.notifyToken === undefined) {
+    global.notifyToken = '';
+  } else if (typeof global.notifyToken !== 'string') {
+    problems.push('global.notifyToken 必须是字符串');
+  } else if (!isMaskedSecret(global.notifyToken)) {
+    global.notifyToken = global.notifyToken.trim().slice(0, 128);
+  }
+
+  if (global.notifyForwardBarkUrl === undefined) {
+    global.notifyForwardBarkUrl = '';
+  } else if (typeof global.notifyForwardBarkUrl !== 'string') {
+    problems.push('global.notifyForwardBarkUrl 必须是字符串');
+  } else {
+    const url = global.notifyForwardBarkUrl.trim().slice(0, 2048);
+    // 留空表示关闭转发；非空必须是 http(s)，免得配成 javascript: 之类
+    if (url && !isHttpUrl(url)) {
+      problems.push('global.notifyForwardBarkUrl 必须是 http(s) 地址或留空');
+    } else {
+      global.notifyForwardBarkUrl = url;
+    }
+  }
+}
+
+/** v22：万能请求的信任主机与占位符密钥（默认不信任、无密钥，行为与旧版一致）。 */
+function validateProxyGlobal(global, problems) {
+  if (global.trustedLocalHosts === undefined) {
+    global.trustedLocalHosts = [];
+  } else if (!Array.isArray(global.trustedLocalHosts)) {
+    problems.push('global.trustedLocalHosts 必须是数组');
+  } else {
+    const seen = new Set();
+    global.trustedLocalHosts = global.trustedLocalHosts
+      .filter((item) => typeof item === 'string')
+      .map((item) => item.trim().toLowerCase().replace(/\/+$/, ''))
+      // 只接受 host[:port]，挡掉带协议前缀或路径的写法
+      .filter((item) => /^[a-z0-9.:[\]_-]{1,120}$/.test(item))
+      .filter((item) => {
+        if (seen.has(item)) return false;
+        seen.add(item);
+        return true;
+      })
+      .slice(0, 50);
+  }
+
+  if (global.secrets === undefined) {
+    global.secrets = {};
+  } else if (!isPlainObject(global.secrets)) {
+    problems.push('global.secrets 必须是对象');
+  } else {
+    const next = {};
+    Object.keys(global.secrets).slice(0, 50).forEach((key) => {
+      if (!/^[A-Za-z0-9_]{1,64}$/.test(key)) return;
+      const value = global.secrets[key];
+      if (typeof value !== 'string') return;
+      // 掩码值原样保留，保存时由 restoreMaskedSecrets 换回真实值
+      next[key] = isMaskedSecret(value) ? value : value.slice(0, 4096);
+    });
+    global.secrets = next;
+  }
 }
 
 function validateSettings(settings, problems) {
@@ -852,6 +955,62 @@ function validateTodos(config, at, problems) {
   }
 }
 
+/**
+ * v23：system_monitor 卡片配置。全部字段可选（旧配置无此类型卡片，天然兼容）：
+ *   services:[{name,url}] 或 ["https://..."] —— 只用于「在线探针」，需用户显式登记；
+ *   refreshSec —— 采集间隔，缺省走前端静默刷新默认值。
+ */
+function validateSystemMonitorConfig(config, at, problems) {
+  if (config.services === undefined || config.services === null) {
+    config.services = [];
+    return;
+  }
+  if (!Array.isArray(config.services)) {
+    problems.push(`${at}.config.services 必须是数组`);
+    config.services = [];
+    return;
+  }
+  if (config.services.length > SYSTEM_PROBE_MAX) {
+    problems.push(`${at}.config.services 最多 ${SYSTEM_PROBE_MAX} 项`);
+  }
+  const seen = new Set();
+  const kept = [];
+  config.services.slice(0, SYSTEM_PROBE_MAX).forEach((item, index) => {
+    const iat = `${at}.config.services[${index}]`;
+    let name = '';
+    let url = '';
+    if (typeof item === 'string') {
+      url = item.trim();
+    } else if (isPlainObject(item)) {
+      url = typeof item.url === 'string' ? item.url.trim() : '';
+      name = typeof item.name === 'string' ? item.name.trim() : '';
+    } else {
+      problems.push(`${iat} 必须是字符串或 {name,url} 对象`);
+      return;
+    }
+    if (!url) return;
+    if (!isHttpUrl(url)) {
+      problems.push(`${iat}.url 必须是 http(s) 地址`);
+      return;
+    }
+    if (seen.has(url)) return;
+    seen.add(url);
+    // 内网监控地址由用户显式登记在这里，属于白名单，不做私网拦截
+    kept.push({ name: (name || url).slice(0, 40), url: url.slice(0, 2048) });
+  });
+  config.services = kept;
+
+  if (config.refreshSec !== undefined && config.refreshSec !== null && config.refreshSec !== '') {
+    const sec = Number(config.refreshSec);
+    if (!Number.isFinite(sec)) {
+      problems.push(`${at}.config.refreshSec 必须是数字`);
+      delete config.refreshSec;
+    } else {
+      config.refreshSec = Math.min(3600, Math.max(5, Math.round(sec)));
+    }
+  }
+}
+
 function validateWidgets(widgets, problems) {
   if (widgets.length > 60) {
     problems.push('widgets 最多 60 个卡片');
@@ -961,6 +1120,10 @@ function validateWidgets(widgets, problems) {
       validateTodos(widget.config, at, problems);
     }
 
+    if (widget.type === 'system_monitor') {
+      validateSystemMonitorConfig(widget.config, at, problems);
+    }
+
     if (widget.type === 'weather') {
       if (typeof widget.config.city !== 'string') {
         problems.push(`${at}.config.city 必须是字符串`);
@@ -1050,6 +1213,20 @@ function publicConfig(config) {
     copy.global.hasSessData = hasSessData(copy.global.bilibiliCookie);
     copy.global.bilibiliCookie = maskCookie(copy.global.bilibiliCookie);
   }
+  // v21/v22：notifyToken 与 secrets 同样只下发掩码，前端原样回传即「不修改」
+  if (copy.global && isPlainObject(copy.global)) {
+    if (typeof copy.global.notifyToken === 'string') {
+      copy.global.hasNotifyToken = Boolean(copy.global.notifyToken.trim());
+      copy.global.notifyToken = maskSecret(copy.global.notifyToken);
+    }
+    if (isPlainObject(copy.global.secrets)) {
+      const maskedSecrets = {};
+      Object.keys(copy.global.secrets).forEach((key) => {
+        maskedSecrets[key] = maskSecret(copy.global.secrets[key]);
+      });
+      copy.global.secrets = maskedSecrets;
+    }
+  }
   return copy;
 }
 
@@ -1064,6 +1241,30 @@ function restoreMaskedCookie(incoming, stored) {
       typeof stored.global.bilibiliCookie === 'string'
       ? stored.global.bilibiliCookie
       : '';
+  }
+}
+
+/**
+ * v21/v22：还原 notifyToken 与 secrets 的掩码回传。
+ * 掩码值 → 磁盘真实值；空字符串 → 明确清空；其它按新值写入。
+ */
+function restoreMaskedSecrets(incoming, stored) {
+  if (!incoming || !isPlainObject(incoming.global)) return;
+  const storedGlobal = isPlainObject(stored) && isPlainObject(stored.global) ? stored.global : {};
+
+  const token = incoming.global.notifyToken;
+  if (typeof token === 'string' && isMaskedSecret(token)) {
+    incoming.global.notifyToken = typeof storedGlobal.notifyToken === 'string' ? storedGlobal.notifyToken : '';
+  }
+
+  if (isPlainObject(incoming.global.secrets)) {
+    const storedSecrets = isPlainObject(storedGlobal.secrets) ? storedGlobal.secrets : {};
+    Object.keys(incoming.global.secrets).forEach((key) => {
+      const value = incoming.global.secrets[key];
+      if (typeof value === 'string' && isMaskedSecret(value)) {
+        incoming.global.secrets[key] = typeof storedSecrets[key] === 'string' ? storedSecrets[key] : '';
+      }
+    });
   }
 }
 
@@ -2518,6 +2719,58 @@ async function handleWeather(req, res, query) {
   sendJson(res, 200, Object.assign({ cached: false }, payload));
 }
 
+/**
+ * v22：万能请求的内网判定（与壁纸代理那两处 isPrivateHost 同名不同实现，独立命名避免误改）。
+ * 默认拦截全部私网 / 回环 / 链路本地地址，只有命中 global.trustedLocalHosts 才放行。
+ */
+function isPrivateTargetHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.lan')) return true;
+  if (host === '::1' || host === '0.0.0.0') return true;
+  if (/^127\./.test(host)) return true;
+  if (/^10\./.test(host)) return true;
+  if (/^192\.168\./.test(host)) return true;
+  if (/^169\.254\./.test(host)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+  if (/^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host)) return true;
+  return false;
+}
+
+/** 目标主机是否命中 global.trustedLocalHosts（按 host:port 精确匹配，或只写 host 匹配任意端口）。 */
+function isTrustedLocalHost(parsedUrl, config) {
+  const hosts = config && config.global && Array.isArray(config.global.trustedLocalHosts)
+    ? config.global.trustedLocalHosts
+    : [];
+  if (!hosts.length) return false;
+  const hostname = String(parsedUrl.hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  const port = parsedUrl.port || (parsedUrl.protocol === 'https:' ? '443' : '80');
+  const withPort = hostname + ':' + port;
+  return hosts.some((entry) => {
+    const value = String(entry || '').toLowerCase();
+    if (!value) return false;
+    if (value === withPort) return true;
+    // 只写 host 时放行该主机的任意端口
+    return value === hostname;
+  });
+}
+
+/**
+ * v22：把 {{SECRET_KEY}} 占位符替换成 global.secrets 里的真实值。
+ * 只为「通用请求」服务：值只进上游请求，永远不会下发给前端。
+ */
+function expandSecretPlaceholders(text, config) {
+  const value = typeof text === 'string' ? text : '';
+  if (!value || value.indexOf('{{') === -1) return value;
+  const secrets = config && config.global && isPlainObject(config.global.secrets)
+    ? config.global.secrets
+    : {};
+  return value.replace(/\{\{\s*([A-Za-z0-9_]{1,64})\s*\}\}/g, (match, key) => {
+    const secret = secrets[key];
+    return typeof secret === 'string' ? secret : match;
+  });
+}
+
 async function handleProxy(req, res) {
   let raw;
   try {
@@ -2538,6 +2791,29 @@ async function handleProxy(req, res) {
   const targetUrl = isPlainObject(payload) ? payload.targetUrl : '';
   if (!isHttpUrl(targetUrl)) {
     sendJson(res, 400, { ok: false, error: 'targetUrl 必须是合法的 http(s) 地址' });
+    return;
+  }
+
+  // v22：读取配置，用于「信任主机白名单」与「占位符密钥」；读不到就按最严格策略走
+  let proxyConfig = null;
+  try {
+    proxyConfig = await loadConfigFile();
+  } catch (err) {
+    log(`读取配置失败（万能请求按无白名单处理）：${err.message}`);
+  }
+
+  // 内网地址默认继续全拦，只有用户在 global.trustedLocalHosts 显式登记才放行
+  try {
+    const parsedTarget = new URL(targetUrl);
+    if (isPrivateTargetHost(parsedTarget.hostname) && !isTrustedLocalHost(parsedTarget, proxyConfig)) {
+      sendJson(res, 403, {
+        ok: false,
+        error: '不允许访问本机或私网地址；如确需访问，请在设置 → 全局 → 信任主机里登记该地址'
+      });
+      return;
+    }
+  } catch (err) {
+    sendJson(res, 400, { ok: false, error: 'targetUrl 解析失败' });
     return;
   }
 
@@ -2578,6 +2854,17 @@ async function handleProxy(req, res) {
       const hasType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
       if (!hasType) headers['Content-Type'] = 'application/json; charset=utf-8';
     }
+  }
+
+  // v22：占位符密钥只在服务端展开——{{SECRET_KEY}} → global.secrets 真实值。
+  // 前端/浏览器永远只看到占位符，真实密钥不会被下发。
+  Object.keys(headers).forEach((key) => {
+    if (typeof headers[key] === 'string' && headers[key].indexOf('{{') !== -1) {
+      headers[key] = expandSecretPlaceholders(headers[key], proxyConfig);
+    }
+  });
+  if (bodyText && bodyText.indexOf('{{') !== -1) {
+    bodyText = expandSecretPlaceholders(bodyText, proxyConfig);
   }
 
   let response;
@@ -2935,6 +3222,18 @@ function xmlPickLink(block) {
   return fallback;
 }
 
+/**
+ * 频道级跳转地址：先剥掉所有 item/entry，只在「频道骨架」里找。
+ * 这样 RSS 2.0 的 <channel><link> 与 Atom 的 feed 级 <link href> 都不会被
+ * 第一条 item 里同名的标签抢先命中；找不到时返回空串。
+ */
+function feedChannelLink(xml, isAtom) {
+  const skeleton = String(xml || '').replace(/<(item|entry)\b[\s\S]*?<\/\1>/gi, ' ');
+  const raw = isAtom ? xmlPickLink(skeleton) : xmlPick(skeleton, ['link']);
+  const value = String(raw || '').trim();
+  return /^https?:\/\//i.test(value) ? value.slice(0, 2048) : '';
+}
+
 /** 把 pubDate / updated 归一成 ISO 字符串，解析失败时原样保留。 */
 function normalizeFeedDate(text) {
   const value = String(text || '').trim();
@@ -2950,12 +3249,17 @@ function parseFeedXml(xml, limit) {
   const blockRe = isAtom ? /<entry\b[\s\S]*?<\/entry>/gi : /<item\b[\s\S]*?<\/item>/gi;
   const blocks = xml.match(blockRe) || [];
   const items = [];
+  // 频道级兜底：条目自身没给跳转地址时（feed-craft 等只发标题的渠道），
+  // 退回订阅源首页，避免卡片上出现点不动的死条目。
+  const channelLink = feedChannelLink(xml, isAtom);
 
   for (let i = 0; i < blocks.length && items.length < limit; i += 1) {
     const block = blocks[i];
     const title = xmlPick(block, ['title']);
     let link = isAtom ? xmlPickLink(block) : xmlPick(block, ['link']);
     if (!link) link = xmlPick(block, ['guid', 'id']);
+    if (link && !/^https?:\/\//i.test(String(link).trim())) link = '';
+    if (!link) link = channelLink;
 
     const dateText = xmlPick(block, isAtom ? ['updated', 'published'] : ['pubDate', 'dc:date', 'date']);
     const summary = xmlPick(block, isAtom ? ['summary', 'content'] : ['description', 'summary', 'content:encoded']);
@@ -3494,6 +3798,633 @@ async function handleBookmarks(req, res) {
 }
 
 /* ------------------------------------------------------------------ */
+/* v21：统一消息收件箱                                                  */
+/*   Bark / ntfy / 通用 Webhook 都 POST 到这里，落 data/messages.json，   */
+/*   滚动保留最近 MESSAGES_MAX 条；前端 notification_inbox 卡片轮询读取。 */
+/* ------------------------------------------------------------------ */
+
+const MESSAGE_LEVELS = new Set(['info', 'success', 'warning', 'error']);
+/** 写盘串行链：并发推送时保证「读-改-写」不互相覆盖。 */
+let messagesWriteChain = Promise.resolve();
+
+/** 把 Bark 的 level、ntfy 的 priority 等各家口径收敛到四档。 */
+function normalizeMessageLevel(raw) {
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+  if (!value) return 'info';
+  if (MESSAGE_LEVELS.has(value)) return value;
+  if (/^(success|ok|done)$/.test(value)) return 'success';
+  if (/^(4|high|time.?sensitive|warn|warning|important)$/.test(value)) return 'warning';
+  if (/^(5|urgent|max|critical|error|alert|danger|fatal)$/.test(value)) return 'error';
+  return 'info';
+}
+
+/** 统一裁剪：去空白、压长度，保留可读性。 */
+function clipText(value, max) {
+  const text = typeof value === 'string' ? value.replace(/\r\n/g, '\n').trim() : '';
+  return text.length > max ? text.slice(0, max) : text;
+}
+
+function sanitizeStoredMessage(raw) {
+  if (!isPlainObject(raw)) return null;
+  const body = clipText(raw.body, MESSAGE_BODY_MAX);
+  const title = clipText(raw.title, MESSAGE_TITLE_MAX);
+  if (!title && !body) return null;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id.slice(0, 64) : crypto.randomUUID(),
+    topic: clipText(raw.topic, MESSAGE_TOPIC_MAX) || 'default',
+    title,
+    body,
+    url: isHttpUrl(raw.url) ? raw.url.slice(0, 2048) : '',
+    level: normalizeMessageLevel(raw.level),
+    read: raw.read === true,
+    createdAt: typeof raw.createdAt === 'string' && !Number.isNaN(Date.parse(raw.createdAt))
+      ? new Date(raw.createdAt).toISOString()
+      : new Date().toISOString()
+  };
+}
+
+/** 原子写 JSON（临时文件 + fsync + rename），供收件箱使用。 */
+async function writeJsonAtomic(file, payload) {
+  await fsp.mkdir(DATA_DIR, { recursive: true });
+  const tmpFile = path.join(
+    DATA_DIR,
+    `.${path.basename(file)}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`
+  );
+  const text = `${JSON.stringify(payload, null, 2)}\n`;
+  let handle = null;
+  try {
+    handle = await fsp.open(tmpFile, 'w');
+    await handle.writeFile(text, 'utf8');
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await fsp.rename(tmpFile, file);
+  } catch (err) {
+    if (handle) {
+      try { await handle.close(); } catch (closeErr) { /* 忽略 */ }
+    }
+    await fsp.unlink(tmpFile).catch(function () {});
+    throw err;
+  }
+}
+
+async function loadMessages() {
+  let raw;
+  try {
+    raw = await fsp.readFile(MESSAGES_FILE, 'utf8');
+  } catch (err) {
+    if (err.code !== 'ENOENT') log(`读取消息收件箱失败：${err.message}`);
+    return [];
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    log(`消息收件箱 JSON 损坏，按空收件箱处理：${err.message}`);
+    return [];
+  }
+  const list = Array.isArray(parsed)
+    ? parsed
+    : (isPlainObject(parsed) && Array.isArray(parsed.items) ? parsed.items : []);
+  return list.map(sanitizeStoredMessage).filter(Boolean).slice(0, MESSAGES_MAX);
+}
+
+/** 串行执行收件箱的「读-改-写」，避免并发推送互相覆盖。 */
+function queueMessagesTask(task) {
+  const run = () => task();
+  messagesWriteChain = messagesWriteChain.then(run, run);
+  return messagesWriteChain;
+}
+
+/** 追加一条消息（最新在前），超出 MESSAGES_MAX 时滚动丢弃最旧的。 */
+async function appendMessage(message) {
+  return queueMessagesTask(async () => {
+    const list = await loadMessages();
+    list.unshift(message);
+    const next = list.slice(0, MESSAGES_MAX);
+    await writeJsonAtomic(MESSAGES_FILE, { items: next, updatedAt: new Date().toISOString() });
+    return next;
+  });
+}
+
+/** 标记已读：ids 精确命中，或 topic 全量，或 all=全部。 */
+async function markMessagesRead(options) {
+  const ids = new Set(Array.isArray(options.ids) ? options.ids : []);
+  const topic = options.topic || '';
+  const all = options.all === true;
+  return queueMessagesTask(async () => {
+    const list = await loadMessages();
+    let changed = false;
+    list.forEach((item) => {
+      if (item.read) return;
+      if (all || (topic && item.topic === topic) || ids.has(item.id)) {
+        item.read = true;
+        changed = true;
+      }
+    });
+    if (changed) {
+      await writeJsonAtomic(MESSAGES_FILE, { items: list, updatedAt: new Date().toISOString() });
+    }
+    return list;
+  });
+}
+
+/** 清空：给 topic 就只清该频道，否则整箱清空。 */
+async function clearMessages(topic) {
+  return queueMessagesTask(async () => {
+    if (!topic) {
+      await writeJsonAtomic(MESSAGES_FILE, { items: [], updatedAt: new Date().toISOString() });
+      return [];
+    }
+    const list = (await loadMessages()).filter((item) => item.topic !== topic);
+    await writeJsonAtomic(MESSAGES_FILE, { items: list, updatedAt: new Date().toISOString() });
+    return list;
+  });
+}
+
+/** 从任一对象里按候选键取第一个非空字符串。 */
+function pickFirstString(source, keys) {
+  if (!isPlainObject(source)) return '';
+  for (let i = 0; i < keys.length; i += 1) {
+    const value = source[keys[i]];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  }
+  return '';
+}
+
+/**
+ * 全协议自适应解析：Bark 路径传参 / ntfy 纯文本 + 请求头 / 通用 JSON 与表单。
+ * 优先级：路径段 > JSON 字段 > 表单/纯文本 > 请求头 > query 参数。
+ */
+function parseNotifyRequest(req, rawBody, pathSegments, searchParams) {
+  const headers = req.headers || {};
+  const contentType = String(headers['content-type'] || '');
+  const bodyText = typeof rawBody === 'string' ? rawBody.trim() : '';
+
+  let json = null;
+  let form = null;
+  let plain = '';
+  if (bodyText) {
+    if (!contentType || /json/i.test(contentType) || /^\s*[{[]/.test(bodyText)) {
+      try {
+        const parsed = JSON.parse(bodyText);
+        if (isPlainObject(parsed)) json = parsed;
+        else if (Array.isArray(parsed) && isPlainObject(parsed[0])) json = parsed[0];
+        else if (typeof parsed === 'string') plain = parsed;
+      } catch (err) {
+        plain = bodyText;
+      }
+    }
+    if (!json && /x-www-form-urlencoded/i.test(contentType)) {
+      try {
+        const params = new URLSearchParams(bodyText);
+        const obj = {};
+        params.forEach((value, key) => { obj[key] = value; });
+        form = obj;
+      } catch (err) {
+        plain = bodyText;
+      }
+    }
+    if (!json && !form && !plain && !/json/i.test(contentType)) plain = bodyText;
+  }
+
+  const topicFromPath = pathSegments.length ? pathSegments[0] : '';
+  const titleFromPath = pathSegments.length > 1 ? pathSegments[1] : '';
+  const bodyFromPath = pathSegments.length > 2 ? pathSegments.slice(2).join('/') : '';
+
+  const sources = [json, form].filter(Boolean);
+  const fromSources = (keys) => {
+    for (let i = 0; i < sources.length; i += 1) {
+      const value = pickFirstString(sources[i], keys);
+      if (value) return value;
+    }
+    return '';
+  };
+
+  const topic = topicFromPath
+    || fromSources(['topic', 'channel', 'group', 'tag'])
+    || (searchParams.get('topic') || '').trim()
+    || 'default';
+
+  const title = titleFromPath
+    || fromSources(['title', 'subject', 'header', 'name'])
+    || (typeof headers.title === 'string' ? headers.title : '')
+    || (searchParams.get('title') || '')
+    || (searchParams.get('subject') || '');
+
+  // ntfy 的纯文本正文；Bark JSON 的 body；通用 webhook 的 message/content/text/desp
+  const body = bodyFromPath
+    || fromSources(['message', 'body', 'content', 'text', 'desp', 'description'])
+    || plain
+    || (searchParams.get('body') || '')
+    || (searchParams.get('message') || '')
+    || (searchParams.get('text') || '')
+    || (searchParams.get('content') || '');
+
+  const url = fromSources(['url', 'link'])
+    || (typeof headers.url === 'string' ? headers.url : '')
+    || (searchParams.get('url') || '')
+    || (searchParams.get('link') || '');
+
+  const level = fromSources(['level', 'priority'])
+    || (typeof headers.priority === 'string' ? headers.priority : '')
+    || (searchParams.get('level') || '')
+    || (searchParams.get('priority') || '');
+
+  return sanitizeStoredMessage({ topic, title, body, url, level });
+}
+
+/** 鉴权：可选 global.notifyToken，兼容 ?token= 与 Authorization: Bearer。 */
+function notifyAuthorized(req, searchParams, config) {
+  const expected = config && config.global && typeof config.global.notifyToken === 'string'
+    ? config.global.notifyToken.trim()
+    : '';
+  if (!expected) return true;
+  const header = String(req.headers.authorization || '');
+  const bearer = /^Bearer\s+(.+)$/i.exec(header.trim());
+  const provided = (searchParams.get('token') || '').trim()
+    || (bearer ? bearer[1].trim() : '')
+    || (typeof req.headers['x-notify-token'] === 'string' ? req.headers['x-notify-token'].trim() : '');
+  return provided && provided === expected;
+}
+
+/** 可选：收到消息后异步转发到用户配置的 Bark 地址（失败只记日志）。 */
+function forwardNotifyToBark(config, message) {
+  const target = config && config.global && typeof config.global.notifyForwardBarkUrl === 'string'
+    ? config.global.notifyForwardBarkUrl.trim()
+    : '';
+  if (!target || !isHttpUrl(target)) return;
+  const payload = {
+    title: message.title || message.topic,
+    body: message.body,
+    level: message.level,
+    url: message.url,
+    topic: message.topic
+  };
+  fetch(target, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(8000)
+  }).then((response) => {
+    if (!response.ok) log(`消息转发 Bark 失败：HTTP ${response.status}`);
+  }).catch((err) => {
+    log(`消息转发 Bark 失败：${err.message}`);
+  });
+}
+
+function messagesSummary(list, topic) {
+  const scoped = topic ? list.filter((item) => item.topic === topic) : list;
+  return {
+    ok: true,
+    total: scoped.length,
+    unread: scoped.filter((item) => !item.read).length,
+    items: scoped
+  };
+}
+
+/**
+ * /api/notify 与 /api/notify/:topic
+ *   GET    → 列表（可按 topic / unread 过滤）
+ *   POST   → 写消息；POST /api/notify/read 标记已读
+ *   DELETE → 清空（带 topic 只清该频道）
+ */
+async function handleNotify(req, res, pathSegments, searchParams) {
+  const action = req.method === 'POST' && pathSegments.length === 1 && pathSegments[0] === 'read'
+    ? 'read'
+    : '';
+  const topic = action ? '' : (pathSegments.length ? pathSegments[0] : '');
+
+  let config = null;
+  try {
+    config = await loadConfigFile();
+  } catch (err) {
+    log(`读取配置失败（消息接口继续按无鉴权处理）：${err.message}`);
+  }
+
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const list = await loadMessages();
+    const filterTopic = (searchParams.get('topic') || topic || '').trim();
+    const onlyUnread = searchParams.get('unread') === '1';
+    let scoped = filterTopic ? list.filter((item) => item.topic === filterTopic) : list;
+    if (onlyUnread) scoped = scoped.filter((item) => !item.read);
+    // 注意 Number(null) === 0：缺省 limit 必须显式判断，否则会被截成 1 条
+    const limitParam = searchParams.get('limit');
+    const limitNum = limitParam === null ? NaN : Number(limitParam);
+    const limit = Number.isFinite(limitNum)
+      ? Math.min(MESSAGES_MAX, Math.max(1, Math.round(limitNum)))
+      : MESSAGES_MAX;
+    sendJson(res, 200, messagesSummary(scoped.slice(0, limit), ''));
+    return;
+  }
+
+  if (req.method === 'DELETE') {
+    try {
+      const list = await clearMessages(topic);
+      sendJson(res, 200, messagesSummary(list, ''));
+    } catch (err) {
+      log(`清空消息收件箱失败：${err.message}`);
+      sendJson(res, 500, { ok: false, error: `清空消息失败：${err.message}` });
+    }
+    return;
+  }
+
+  if (req.method !== 'POST') {
+    res.writeHead(405, { Allow: 'GET, HEAD, POST, DELETE', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
+  }
+
+  let raw;
+  try {
+    raw = await readBody(req);
+  } catch (err) {
+    sendJson(res, err.statusCode || 400, { ok: false, error: err.message || '读取请求体失败' });
+    return;
+  }
+
+  if (action === 'read') {
+    let options = { all: true };
+    if (raw.trim()) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (isPlainObject(parsed)) {
+          options = {
+            all: parsed.all === true || (!parsed.topic && !Array.isArray(parsed.ids)),
+            topic: typeof parsed.topic === 'string' ? parsed.topic : '',
+            ids: Array.isArray(parsed.ids) ? parsed.ids.filter((id) => typeof id === 'string') : []
+          };
+        }
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: '标记已读的请求体必须是 JSON 对象' });
+        return;
+      }
+    }
+    try {
+      const list = await markMessagesRead(options);
+      sendJson(res, 200, messagesSummary(list, ''));
+    } catch (err) {
+      log(`标记消息已读失败：${err.message}`);
+      sendJson(res, 500, { ok: false, error: `标记已读失败：${err.message}` });
+    }
+    return;
+  }
+
+  // 写入是唯一对外的入口：配置了 notifyToken 就必须带上
+  if (!notifyAuthorized(req, searchParams, config)) {
+    sendJson(res, 401, { ok: false, error: 'notifyToken 校验失败' });
+    return;
+  }
+
+  const message = parseNotifyRequest(req, raw, pathSegments, searchParams);
+  if (!message) {
+    sendJson(res, 400, { ok: false, error: '消息至少需要标题或正文' });
+    return;
+  }
+
+  try {
+    const list = await appendMessage(message);
+    forwardNotifyToBark(config, message);
+    sendJson(res, 200, { ok: true, id: message.id, total: list.length });
+  } catch (err) {
+    log(`写入消息收件箱失败：${err.message}`);
+    sendJson(res, 500, { ok: false, error: `写入消息失败：${err.message}` });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* v23：宿主机与服务在线探针（只读）                                    */
+/*   - 主机指标全部来自原生 node:os / fs.statfs，不引入任何系统信息库；   */
+/*   - 服务探针的探测目标只来自配置里 system_monitor 卡片的 services，    */
+/*     因此「内网监控地址」是用户显式登记的白名单，不构成通用内网探测器； */
+/*   - 结果短时缓存 + 并发合并，多卡片 / 多标签同时轮询也只打一轮上游。   */
+/* ------------------------------------------------------------------ */
+
+/** 上一次 CPU 时间采样，用于差分算出实时占用率（loadavg 只有 1/5/15 分钟均值）。 */
+let cpuTimeSample = null;
+let systemMonitorCache = { at: 0, payload: null };
+let systemMonitorInflight = null;
+
+function sampleCpuTimes() {
+  const cpus = os.cpus() || [];
+  let idle = 0;
+  let total = 0;
+  cpus.forEach((cpu) => {
+    const times = (cpu && cpu.times) || {};
+    ['user', 'nice', 'sys', 'idle', 'irq'].forEach((key) => {
+      total += Number(times[key]) || 0;
+    });
+    idle += Number(times.idle) || 0;
+  });
+  return { idle, total, cores: cpus.length };
+}
+
+/**
+ * 实时 CPU 占用百分比：两次采样的 idle/total 差值。
+ * 首次调用没有基线，先睡一小段再采第二次，避免首屏永远拿不到数值。
+ */
+async function readCpuUsage() {
+  let now = sampleCpuTimes();
+  if (!cpuTimeSample) {
+    cpuTimeSample = now;
+    await delay(220);
+    now = sampleCpuTimes();
+  }
+  const prev = cpuTimeSample;
+  cpuTimeSample = now;
+  if (!prev || now.total <= prev.total) return null;
+  const totalDelta = now.total - prev.total;
+  const idleDelta = now.idle - prev.idle;
+  if (totalDelta <= 0) return null;
+  const used = (1 - idleDelta / totalDelta) * 100;
+  return Math.min(100, Math.max(0, Math.round(used * 10) / 10));
+}
+
+/** 磁盘容量：优先数据盘（data/ 所在分区），失败再退回根分区。 */
+async function readDiskUsage() {
+  const candidates = [DATA_DIR, APP_ROOT, path.sep];
+  for (let i = 0; i < candidates.length; i += 1) {
+    const dir = candidates[i];
+    try {
+      const stat = await fsp.statfs(dir);
+      const blockSize = Number(stat.bsize) || 0;
+      const total = Number(stat.blocks) * blockSize;
+      const availBlocks = stat.bavail !== undefined ? stat.bavail : stat.bfree;
+      const free = Number(availBlocks) * blockSize;
+      if (!Number.isFinite(total) || total <= 0) continue;
+      const used = Math.max(0, total - free);
+      return {
+        mount: dir,
+        total,
+        used,
+        free: Math.max(0, free),
+        usedPercent: Math.min(100, Math.round((used / total) * 1000) / 10)
+      };
+    } catch (err) {
+      // statfs 在个别平台/文件系统上不可用：安静换下一个候选
+    }
+  }
+  return null;
+}
+
+/** 卡片配置里的服务列表：支持字符串数组或 {name,url} 对象数组。 */
+function normalizeProbeServices(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  list.forEach((item) => {
+    if (out.length >= SYSTEM_PROBE_MAX) return;
+    let name = '';
+    let url = '';
+    if (typeof item === 'string') {
+      url = item.trim();
+    } else if (isPlainObject(item)) {
+      url = typeof item.url === 'string' ? item.url.trim() : '';
+      name = typeof item.name === 'string' ? item.name.trim() : '';
+    }
+    if (!url || !isHttpUrl(url)) return;
+    out.push({ name: name.slice(0, 40) || url, url });
+  });
+  return out;
+}
+
+/** 汇总配置中所有 system_monitor 卡片登记的服务（去重、限量）。 */
+function collectProbeServices(config) {
+  const widgets = config && Array.isArray(config.widgets) ? config.widgets : [];
+  const seen = new Set();
+  const out = [];
+  widgets.forEach((widget) => {
+    if (!widget || widget.type !== 'system_monitor') return;
+    const services = normalizeProbeServices(widget.config && widget.config.services);
+    services.forEach((service) => {
+      if (seen.has(service.url) || out.length >= SYSTEM_PROBE_MAX) return;
+      seen.add(service.url);
+      out.push(service);
+    });
+  });
+  return out;
+}
+
+/** 单个服务探针：只关心「能不能连上 + 状态码 + 耗时」，正文立刻丢弃。 */
+async function probeService(service) {
+  const startedAt = Date.now();
+  let response = null;
+  try {
+    response = await fetch(service.url, {
+      method: 'GET',
+      headers: { 'User-Agent': BILI_UA, Accept: '*/*' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(SYSTEM_PROBE_TIMEOUT_MS)
+    });
+  } catch (err) {
+    const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {
+      name: service.name,
+      url: service.url,
+      online: false,
+      status: 0,
+      latencyMs: Date.now() - startedAt,
+      error: timedOut ? '请求超时' : '无法连接'
+    };
+  }
+  const latencyMs = Date.now() - startedAt;
+  // 立刻释放响应体，避免 keep-alive 连接把探测结果挂住
+  try {
+    await response.arrayBuffer();
+  } catch (err) {
+    // 丢弃正文失败不影响在线判断
+  }
+  return {
+    name: service.name,
+    url: service.url,
+    online: response.status < 400,
+    status: response.status,
+    latencyMs,
+    error: ''
+  };
+}
+
+/** 组装一次完整探针结果（不读缓存）。 */
+async function collectSystemMonitor() {
+  let config = null;
+  try {
+    config = await loadConfigFile();
+  } catch (err) {
+    log(`读取配置失败（服务探针按空列表处理）：${err.message}`);
+  }
+
+  const [cpuUsage, disk] = await Promise.all([readCpuUsage(), readDiskUsage()]);
+  const cores = (os.cpus() || []).length || 1;
+  const loadavg = os.loadavg();
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  const usedMem = Math.max(0, totalMem - freeMem);
+
+  const services = collectProbeServices(config);
+  const probed = await Promise.all(services.map((service) => probeService(service)));
+
+  return {
+    ok: true,
+    at: new Date().toISOString(),
+    host: {
+      platform: process.platform,
+      release: os.release(),
+      uptimeSec: Math.round(os.uptime()),
+      cores,
+      loadavg: {
+        one: Math.round((Number(loadavg[0]) || 0) * 100) / 100,
+        five: Math.round((Number(loadavg[1]) || 0) * 100) / 100,
+        fifteen: Math.round((Number(loadavg[2]) || 0) * 100) / 100,
+        perCore: Math.round(((Number(loadavg[0]) || 0) / cores) * 100) / 100
+      },
+      cpuUsage,
+      memory: {
+        total: totalMem,
+        used: usedMem,
+        free: freeMem,
+        usedPercent: totalMem > 0 ? Math.round((usedMem / totalMem) * 1000) / 10 : 0
+      },
+      disk
+    },
+    services: probed
+  };
+}
+
+/** 带 TTL 与并发合并的入口：高频轮询只消耗一次真实采集。 */
+async function buildSystemMonitor() {
+  const now = Date.now();
+  if (systemMonitorCache.payload && now - systemMonitorCache.at < SYSTEM_MONITOR_TTL_MS) {
+    return Object.assign({}, systemMonitorCache.payload, { cached: true });
+  }
+  if (systemMonitorInflight) return systemMonitorInflight;
+  systemMonitorInflight = (async () => {
+    try {
+      const payload = await collectSystemMonitor();
+      systemMonitorCache = { at: Date.now(), payload };
+      return Object.assign({}, payload, { cached: false });
+    } finally {
+      systemMonitorInflight = null;
+    }
+  })();
+  return systemMonitorInflight;
+}
+
+async function handleSystemMonitor(req, res) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Method Not Allowed');
+    return;
+  }
+  try {
+    const payload = await buildSystemMonitor();
+    sendJson(res, 200, payload);
+  } catch (err) {
+    log(`采集宿主指标失败：${err.stack || err.message}`);
+    sendJson(res, 500, { ok: false, error: `采集宿主指标失败：${err.message}` });
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* 路由处理                                                            */
 /* ------------------------------------------------------------------ */
 
@@ -3549,6 +4480,8 @@ async function handlePostConfig(req, res) {
       ? stored.global.bilibiliCookie
       : '';
     restoreMaskedCookie(normalized.config, stored);
+    // v21/v22：notifyToken 与 secrets 同样按「掩码 = 不修改」回填
+    restoreMaskedSecrets(normalized.config, stored);
   } catch (err) {
     log(`读取旧配置失败（将继续以提交内容保存）：${err.message}`);
   }
@@ -3682,6 +4615,21 @@ async function handleRequest(req, res) {
 
   if (pathname === '/api/bookmarks') {
     await handleBookmarks(req, res);
+    return;
+  }
+
+  // v21：/api/notify 与 /api/notify/<topic>（兼容 Bark 的 /topic/title/body 路径传参）
+  if (pathname === '/api/notify' || pathname.startsWith('/api/notify/')) {
+    // pathname 在上面已被 decodeURIComponent 解码过，这里直接切分，避免二次解码
+    const rest = pathname.slice('/api/notify'.length).replace(/^\/+/, '').replace(/\/+$/, '');
+    const segments = rest ? rest.split('/') : [];
+    await handleNotify(req, res, segments, requestUrl.searchParams);
+    return;
+  }
+
+  // v23：宿主指标与服务在线探针（只读，带 5 秒缓存）
+  if (pathname === '/api/system-monitor') {
+    await handleSystemMonitor(req, res);
     return;
   }
 

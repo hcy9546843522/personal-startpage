@@ -1165,6 +1165,83 @@ body.is-editing .card[data-type="quick_links"] {
 a.api-item:hover { border-color: var(--border-strong); }
 .api-item-title { flex: 1; min-width: 0; font-size: calc(13px * var(--content-scale, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .api-item-value { flex: none; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* v24：自定义嵌入的 JSON 列表布局（.embed-list 前缀，避免影响共用 api-list 的万能请求）
+   auto = 流式多列（窄卡片自动退回单列），grid = 强制多列，single = 维持原有单列 */
+.w-custom-embed { position: relative; }
+.embed-list.is-flow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(118px, 42cqw, 190px), 1fr));
+  gap: clamp(4px, 1.3cqh, 8px);
+  align-content: start;
+}
+.embed-list.is-grid {
+  grid-template-columns: repeat(auto-fit, minmax(clamp(92px, 30cqw, 150px), 1fr));
+  gap: clamp(3px, 1cqh, 6px);
+}
+/* 多列模式下条目改为纵向紧凑排布：短词条不再在右侧留出大片空白 */
+.embed-list.is-flow .api-item {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: clamp(4px, 1.4cqh, 8px) clamp(6px, 1.8cqw, 10px);
+  min-width: 0;
+}
+.embed-list.is-flow .api-item-title { flex: none; width: 100%; }
+.embed-list.is-flow .api-item-value { flex: none; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 显式开启紧凑拆分：标题作小字标签，数值作主文本（必须同时配置两个字段） */
+.embed-list.is-compact .api-item-title {
+  font-size: calc(11px * var(--content-scale, 1));
+  color: var(--muted);
+  line-height: 1.3;
+}
+.embed-list.is-compact .api-item-value {
+  font-size: calc(14.5px * var(--content-scale, 1));
+  font-weight: 620;
+  color: inherit;
+  line-height: 1.25;
+}
+/* 可复制条目：整行可点，右侧保留「↗」跳转按钮（配了链接字段时） */
+.api-item.is-copy { cursor: pointer; user-select: none; }
+.api-item.is-copy:active { transform: scale(.985); }
+.api-item-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(12px * var(--content-scale, 1));
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+}
+.api-item-link:hover { color: var(--accent); border-color: var(--border-strong); }
+/* 复制成功的轻提示：卡片内浮层，1.2s 后自动消失，不占布局空间 */
+.api-copy-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%) translateY(4px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--surface-strong);
+  color: var(--accent);
+  font-size: calc(11.5px * var(--content-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+  transition: opacity .16s ease, transform .16s ease;
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, .6);
+}
+.api-copy-toast.is-show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .embed-state { padding: 16px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
 /* ---------------------------- rss_feed ---------------------------- */
 .w-rss { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -1377,6 +1454,99 @@ a.api-item:hover { border-color: var(--border-strong); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* v23：KPI 主指标头 + 语义化状态徽章。
+   两者都只在配置了对应字段时才产生节点，未配置的旧卡片外观与行为完全不变 */
+.uh-kpibar {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: clamp(5px, 1.6cqh, 9px);
+  margin-bottom: clamp(5px, 1.5cqh, 9px);
+}
+.uh-kpi {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: clamp(5px, 1.6cqh, 9px) clamp(7px, 2cqw, 11px);
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--item-bg);
+}
+.uh-kpi-label {
+  font-size: calc(clamp(10px, 2.4cqw, 11.5px) * var(--content-scale, 1));
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uh-kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  margin-top: 1px;
+  font-size: calc(clamp(15px, 5.4cqw, 22px) * var(--content-scale, 1));
+  font-weight: 660;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.uh-kpi-num { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uh-kpi-unit {
+  flex: none;
+  font-size: calc(clamp(10px, 2.6cqw, 12px) * var(--content-scale, 1));
+  font-weight: 500;
+  color: var(--muted);
+}
+.uh-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.uh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--item-bg);
+  color: var(--muted);
+  font-size: calc(clamp(10.5px, 2.6cqw, 12px) * var(--content-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.uh-badge::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.uh-badge.is-ok {
+  color: #1f9d5a;
+  border-color: color-mix(in srgb, #1f9d5a 45%, transparent);
+  background: color-mix(in srgb, #1f9d5a 12%, transparent);
+}
+.uh-badge.is-warn {
+  color: #c07a10;
+  border-color: color-mix(in srgb, #c07a10 45%, transparent);
+  background: color-mix(in srgb, #c07a10 13%, transparent);
+}
+.uh-badge.is-danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.uh-badge.is-info {
+  color: #2f6fed;
+  border-color: color-mix(in srgb, #2f6fed 45%, transparent);
+  background: color-mix(in srgb, #2f6fed 12%, transparent);
+}
+/* 设置弹窗里的 KPI / 徽章编辑器：复用 uh-act-* 的卡片与行样式，只补一个三列输入行 */
+.uh-kpi-row { display: flex; align-items: center; gap: 6px; }
+.uh-kpi-row .input { flex: 1 1 0; min-width: 0; height: 28px; padding: 3px 8px; font-size: calc(12px * var(--content-scale, 1)); }
+.uh-kpi-row .uh-kpi-unit-input { flex: 0 0 68px; }
+.uh-kpibar.is-badges-only { margin-bottom: clamp(4px, 1.2cqh, 8px); }
+.uh-action-head:empty { display: none; }
+.uh-action-head { min-width: 0; }
 .uh-state { padding: 14px 6px; text-align: center; font-size: calc(12.5px * var(--content-scale, 1)); color: var(--muted); }
 /* v8：设置弹窗里的多按钮编辑器（每项一张小卡：名称 + 方法/配色 + URL + Headers/Body + 摘要路径） */
 .uh-act-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
@@ -2755,20 +2925,41 @@ input[type="range"].slider {
 .card[data-size="xs"] .cd-sub { display: none; }
 /* xs 只留「天」；sm 留「天 XX时」；md/lg 才给到分秒（单位由 JS 按档位渲染） */
 
-/* world_clock：只剩城市 + HH:mm（v13：胶囊间距收窄、城市名与时间各放大一档） */
-.card[data-size="xs"] .wc-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+/* world_clock：只剩城市 + HH:mm（v13：胶囊间距收窄、城市名与时间各放大一档）
+   v24：xs 改成「等列紧凑瓷砖」——多列并排，日期/星期/时差全部收起，
+   只保留城市简称与核心数字时钟，避免窄卡里横向溢出或被截断。 */
+.card[data-size="xs"] .wc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(66px, 1fr));
+  align-content: start;
+  gap: 4px;
+}
 .card[data-size="xs"] .wc-item {
   display: flex;
-  align-items: baseline;
-  gap: 5px;
-  flex: 0 0 auto;
-  padding: 2px 8px;
-  border-radius: 999px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: 8px;
 }
-.card[data-size="xs"] .wc-city { font-size: calc(12px * var(--content-scale, 1)); }
-.card[data-size="xs"] .wc-time { margin-top: 0; font-size: calc(15px * var(--content-scale, 1)); }
+.card[data-size="xs"] .wc-city {
+  max-width: 100%;
+  font-size: calc(11.5px * var(--content-scale, 1));
+  line-height: 1.25;
+}
+.card[data-size="xs"] .wc-time {
+  margin-top: 0;
+  font-size: calc(15px * var(--content-scale, 1));
+  line-height: 1.15;
+}
 .card[data-size="xs"] .wc-diff { display: none; }
 .card[data-size="xs"] .wc-date { display: none; }
+/* 窄卡片：无论哪一档，日期与时差都先让位给城市名与时间 */
+@container card (max-width: 330px) {
+  .wc-date { display: none; }
+  .wc-diff { display: none; }
+}
 
 /* bilibili_live：等宽胶囊网格（所有胶囊等宽等高，左右边缘严格对齐） */
 .card[data-size="xs"] .live-list {
@@ -3130,6 +3321,232 @@ input[type="range"].slider {
 }
 .w-bili-live > .live-footer:empty { display: none; }
 .w-bili-live > .live-footer .fit-more { margin-top: 0; align-self: auto; }
+/* ------------------------ notification_inbox ---------------------- */
+/* v21：统一消息收件箱。卡片本体只做三件事：显示未读数、列出最近消息、 */
+/* 点一下呼出消息中心；三种展示形态由 data-size 与配置共同决定。        */
+.w-notify { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: clamp(4px, 1.4cqh, 8px); }
+.ni-state { padding: 14px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
+.ni-count {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; padding: 0 6px; border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font-size: calc(11px * var(--content-scale, 1)); font-weight: 650;
+  line-height: 18px; font-variant-numeric: tabular-nums;
+}
+.ni-count.is-zero { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+/* 紧凑列表：一行一条，未读左侧亮点 + 淡色底 */
+.ni-list { display: flex; flex-direction: column; gap: clamp(4px, 1.4cqh, 8px); min-height: 0; }
+.ni-item {
+  position: relative; display: block;
+  padding: clamp(5px, 1.8cqh, 9px) clamp(8px, 2.2cqw, 12px);
+  border-radius: 10px; border: 1px solid var(--border); background: var(--item-bg);
+  color: inherit; text-decoration: none; cursor: pointer;
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.ni-item:hover { border-color: var(--border-strong); }
+.ni-item.is-unread { background: color-mix(in srgb, var(--accent) 7%, var(--item-bg)); }
+.ni-item.is-unread::before {
+  content: ''; position: absolute; left: -1px; top: 50%;
+  width: 3px; height: 58%; border-radius: 999px;
+  transform: translateY(-50%); background: var(--accent);
+}
+.ni-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.ni-lvl {
+  flex: none; padding: 0 6px; border-radius: 999px;
+  font-size: calc(9.5px * var(--content-scale, 1)); font-weight: 650; line-height: 16px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.ni-lvl.is-success { background: color-mix(in srgb, #22c55e 18%, transparent); color: #16a34a; }
+.ni-lvl.is-warning { background: color-mix(in srgb, #f59e0b 20%, transparent); color: #d97706; }
+.ni-lvl.is-error { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.ni-title {
+  flex: 1; min-width: 0;
+  font-size: calc(clamp(12px, 3.1cqw, 13.5px) * var(--content-scale, 1)); font-weight: 560;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ni-time { flex: none; font-size: calc(10.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ni-text {
+  margin-top: 3px; font-size: calc(11.5px * var(--content-scale, 1)); line-height: 1.4; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+/* 横条跑马灯：两份相同内容首尾相接，滚到 -50% 正好回到起点 */
+.ni-ticker {
+  flex: 1; min-height: 0; display: flex; align-items: center; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+.ni-track { display: flex; flex: none; animation: ni-scroll var(--ni-dur, 28s) linear infinite; }
+.ni-ticker:hover .ni-track { animation-play-state: paused; }
+.ni-group { display: flex; align-items: center; gap: 30px; padding-right: 30px; white-space: nowrap; }
+.ni-group > span { display: inline-flex; align-items: baseline; gap: 8px; font-size: calc(13px * var(--content-scale, 1)); }
+.ni-group .ni-tick-lvl { font-size: calc(10px * var(--content-scale, 1)); font-weight: 650; color: var(--accent); }
+.ni-group .ni-tick-time { font-size: calc(10.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+@keyframes ni-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+/* 纯摘要角标：只报未读数 */
+.ni-badge-mode { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 0; }
+.ni-badge-num {
+  font-size: calc(clamp(26px, 12cqw, 54px) * var(--content-scale, 1)); font-weight: 700; line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ni-badge-num.is-zero { color: var(--muted); }
+.ni-badge-cap { font-size: calc(11.5px * var(--content-scale, 1)); color: var(--muted); }
+/* 微缩态：未读数 + 最新一条标题，单行到底 */
+.card[data-size="xs"] .w-notify { flex-direction: row; align-items: center; gap: 8px; }
+.ni-mini { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.ni-mini-title {
+  flex: 1; min-width: 0; font-size: calc(12px * var(--content-scale, 1));
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ni-mini-time { flex: none; font-size: calc(10.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+@container card (max-height: 190px) {
+  .ni-text { display: none; }
+  .ni-item { padding: 4px 9px; }
+}
+/* 消息中心弹窗：沿用书签浮层那套毛玻璃遮罩，视觉与交互保持一致 */
+.ni-scrim {
+  position: fixed; inset: 0; z-index: 76;
+  display: flex; align-items: center; justify-content: center;
+  padding: clamp(16px, 4vh, 40px) clamp(16px, 4vw, 40px);
+  background: rgba(8, 11, 16, .46);
+  opacity: 0; pointer-events: none;
+  transition: opacity .18s ease; overscroll-behavior: contain;
+}
+.ni-scrim.show { opacity: 1; pointer-events: auto; }
+.ni-panel {
+  display: flex; flex-direction: column;
+  width: min(780px, 92vw); height: min(680px, 84vh);
+  max-width: 780px; max-height: 680px;
+  border-radius: 22px; border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface-strong) 80%, transparent);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: 0 40px 90px -40px rgba(0, 0, 0, .82);
+  overflow: hidden;
+  transform: translateY(12px) scale(.97);
+  transition: transform .22s cubic-bezier(.32, .72, 0, 1);
+}
+.ni-scrim.show .ni-panel { transform: none; }
+.ni-panel-head { display: flex; align-items: center; gap: 10px; padding: 15px 18px 12px; border-bottom: 1px solid var(--border); min-width: 0; }
+.ni-panel-title { flex: none; margin: 0; font-size: 15px; font-weight: 650; white-space: nowrap; }
+.ni-panel-sub { flex: 1; min-width: 0; font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-panel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 18px; border-bottom: 1px solid var(--border); }
+.ni-panel-tools .ni-spacer { flex: 1; min-width: 8px; }
+.ni-chip {
+  padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+  font: inherit; font-size: 12px; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.ni-chip:hover { border-color: var(--border-strong); color: var(--text); }
+.ni-chip.is-active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); font-weight: 600; }
+.ni-act {
+  padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer;
+}
+.ni-act:hover { border-color: var(--border-strong); color: var(--text); }
+.ni-act.is-danger:hover { border-color: var(--danger); color: var(--danger); }
+.ni-panel-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+.ni-empty { padding: 40px 0; text-align: center; font-size: 13px; color: var(--muted); }
+.ni-msg { border: 1px solid var(--border); border-radius: 12px; background: var(--item-bg); padding: 10px 12px; }
+.ni-msg.is-unread { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.ni-msg-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ni-msg-title { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-msg-meta { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ni-msg-body { margin-top: 5px; font-size: 12.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.ni-msg-body.is-clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ni-msg-foot { display: flex; align-items: center; gap: 10px; margin-top: 6px; min-width: 0; }
+.ni-msg-topic { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-msg-link { font-size: 11.5px; color: var(--accent); text-decoration: none; flex: none; }
+.ni-msg-link:hover { text-decoration: underline; }
+.ni-msg-more { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 11.5px; cursor: pointer; flex: none; }
+.ni-panel-foot { display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted); }
+/* 新消息浮窗：右上角滑入，几秒后自动收起，点一下直接进消息中心 */
+.ni-alert {
+  position: fixed; top: 20px; right: 20px; z-index: 81;
+  width: min(320px, 84vw); padding: 12px 14px;
+  border-radius: 14px; border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface-strong) 90%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 24px 60px -28px rgba(0, 0, 0, .7);
+  cursor: pointer;
+  opacity: 0; transform: translateX(16px);
+  transition: opacity .22s ease, transform .22s ease;
+}
+.ni-alert.show { opacity: 1; transform: none; }
+.ni-alert-head { display: flex; align-items: baseline; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.ni-alert-title { margin-top: 4px; font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ni-alert-body { margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* ------------------------ system_monitor -------------------------- */
+/* v23：宿主机与服务在线探针。四档密度由 data-size 驱动：              */
+/*   xs 只有 CPU/内存百分比 + 服务圆点阵（零滚动条）                    */
+/*   sm/md 为 2×2 指标瓷砖 + 多列服务胶囊（超出折叠成 +N）              */
+/*   lg 再展开负载均值、GB 明细与 URL/状态码/耗时                      */
+.sy-root { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: clamp(4px, 1.2cqh, 8px); overflow: hidden; }
+.sy-state { padding: 14px 6px; text-align: center; font-size: calc(13px * var(--content-scale, 1)); color: var(--muted); }
+/* 指标瓷砖 */
+.sy-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(4px, 1.2cqh, 7px); flex: none; }
+.sy-tile {
+  min-width: 0; padding: clamp(4px, 1.3cqh, 8px) clamp(6px, 1.6cqw, 10px);
+  border-radius: 10px; border: 1px solid var(--border); background: var(--item-bg);
+}
+.sy-tile-top { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+.sy-tile-label {
+  flex: none; font-size: calc(10px * var(--content-scale, 1)); font-weight: 600;
+  color: var(--muted); letter-spacing: .02em;
+}
+.sy-tile-num {
+  margin-left: auto; flex: none; font-variant-numeric: tabular-nums;
+  font-size: calc(clamp(15px, 5.2cqw, 21px) * var(--content-scale, 1)); font-weight: 680; line-height: 1.05;
+}
+.sy-tile-unit { flex: none; font-size: calc(9.5px * var(--content-scale, 1)); color: var(--muted); }
+.sy-tile-sub {
+  margin-top: 2px; font-size: calc(9.5px * var(--content-scale, 1)); color: var(--muted);
+  font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 用量细条：不占高度，只做视觉提示 */
+.sy-bar { margin-top: 4px; height: 3px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.sy-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--accent); transition: width .4s ease; }
+.sy-bar.is-warn > i { background: color-mix(in srgb, #f59e0b 88%, transparent); }
+.sy-bar.is-danger > i { background: var(--danger); }
+/* 服务胶囊：自适应多列，靠容器宽度自动换列 */
+.sy-services {
+  flex: 1; min-height: 0; display: grid; align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: clamp(3px, 1cqh, 6px); overflow: hidden;
+}
+.sy-svc {
+  min-width: 0; display: flex; align-items: center; gap: 6px;
+  padding: clamp(3px, 1cqh, 6px) clamp(6px, 1.4cqw, 9px);
+  border-radius: 8px; border: 1px solid var(--border); background: var(--item-bg);
+  font-size: calc(11px * var(--content-scale, 1)); color: inherit;
+}
+.sy-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.sy-dot.is-on { background: #22c55e; box-shadow: 0 0 0 2px color-mix(in srgb, #22c55e 22%, transparent); }
+.sy-dot.is-off { background: var(--danger); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 22%, transparent); }
+.sy-svc-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-svc-meta { flex: none; font-size: calc(9.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sy-more {
+  grid-column: 1 / -1; justify-self: start;
+  padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--border-strong);
+  background: transparent; color: var(--muted); font: inherit;
+  font-size: calc(10.5px * var(--content-scale, 1)); cursor: pointer;
+}
+.sy-more:hover { color: var(--text); border-style: solid; }
+/* lg：完整明细（负载均值 / GB 容量 / URL+状态码+耗时） */
+.sy-detail { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 14px; }
+.sy-kv { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: calc(10.5px * var(--content-scale, 1)); }
+.sy-kv-k { flex: none; color: var(--muted); }
+.sy-kv-v { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sy-url { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* xs：CPU/内存百分比 + 服务圆点阵，单屏塞满、零滚动条 */
+.sy-mini { display: flex; flex-direction: column; justify-content: center; gap: 3px; height: 100%; min-height: 0; overflow: hidden; }
+.sy-mini-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.sy-mini-k { flex: none; font-size: calc(9.5px * var(--content-scale, 1)); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sy-mini-v { margin-left: auto; flex: none; font-size: calc(clamp(12px, 4.4cqw, 16px) * var(--content-scale, 1)); font-weight: 680; font-variant-numeric: tabular-nums; }
+.sy-mini-dots { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; align-content: flex-start; overflow: hidden; }
+.sy-mini-dots .sy-dot { width: 6px; height: 6px; }
+.sy-mini-dots .sy-dot-x { width: 6px; height: 6px; border-radius: 2px; background: var(--border-strong); }
 </style>
 <script>
 /* ==================================================================
@@ -3526,6 +3943,12 @@ const FALLBACK_CONFIG = {
   global: {
     bilibiliCookie: '',
     bilibiliRefreshSec: 120,
+    // v21：消息收件箱（留空 token = 不鉴权；留空 Bark 地址 = 不转发）
+    notifyToken: '',
+    notifyForwardBarkUrl: '',
+    // v22：万能请求的内网白名单与占位符密钥
+    trustedLocalHosts: [],
+    secrets: {},
     hasCookie: false,
     hasSessData: false
   },
@@ -3999,7 +4422,11 @@ const SILENT_REFRESH_DEFAULTS = {
   bilibili_live: 60,
   weather: 1200,
   rss_feed: 900,
-  universal_http: 0
+  universal_http: 0,
+  // v21：消息收件箱每 60 秒拉一次，新消息能在一分钟内出现
+  notification_inbox: 60,
+  // v23：主机状态默认 30 秒（服务端另有 5 秒缓存兜底）
+  system_monitor: 30
 };
 /** 允许的最小间隔，避免手填 1 秒打爆接口 */
 const SILENT_REFRESH_MIN = 10;
@@ -4318,13 +4745,27 @@ function normalizeGlobal(raw) {
   const hasCookieFlag = typeof source.hasCookie === 'boolean' ? source.hasCookie : Boolean(cookie.trim());
   const sessFlag = typeof source.hasSessData === 'boolean' ? source.hasSessData : (hasCookieFlag && hasSessData(cookie));
   const refresh = Number(source.bilibiliRefreshSec);
+  // v21/v22：这几个字段全部可选，缺省就是「关闭 / 空」，旧配置照样能加载
+  const notifyToken = typeof source.notifyToken === 'string' ? source.notifyToken : '';
+  const notifyForwardBarkUrl = typeof source.notifyForwardBarkUrl === 'string' ? source.notifyForwardBarkUrl : '';
+  const trustedLocalHosts = Array.isArray(source.trustedLocalHosts)
+    ? source.trustedLocalHosts.filter(function (item) { return typeof item === 'string'; })
+    : [];
+  const secrets = source.secrets && typeof source.secrets === 'object' && !Array.isArray(source.secrets)
+    ? clone(source.secrets)
+    : {};
   return {
     bilibiliCookie: cookie,
     bilibiliRefreshSec: Number.isFinite(refresh) && refresh >= 30 && refresh <= 3600
       ? Math.round(refresh)
       : base.bilibiliRefreshSec,
+    notifyToken: notifyToken,
+    notifyForwardBarkUrl: notifyForwardBarkUrl,
+    trustedLocalHosts: trustedLocalHosts,
+    secrets: secrets,
     hasCookie: hasCookieFlag,
-    hasSessData: sessFlag
+    hasSessData: sessFlag,
+    hasNotifyToken: typeof source.hasNotifyToken === 'boolean' ? source.hasNotifyToken : Boolean(notifyToken.trim())
   };
 }
 
@@ -4774,6 +5215,29 @@ function defaultWidget(type) {
       }
     };
   }
+  if (type === 'notification_inbox') {
+    return {
+      id: uid('w'),
+      type: 'notification_inbox',
+      title: '消息收件箱',
+      w: 12,
+      h: 12,
+      colSpan: 1,
+      config: { displayMode: 'auto', alert: true, refreshSec: 60 }
+    };
+  }
+  if (type === 'system_monitor') {
+    return {
+      id: uid('w'),
+      type: 'system_monitor',
+      title: '主机状态',
+      w: 12,
+      h: 13,
+      colSpan: 1,
+      // services 留空：用户需在参数设置里显式登记要探针的服务（含内网监控地址）
+      config: { services: [], refreshSec: 30 }
+    };
+  }
   return { id: uid('w'), type: type, title: widgetLabel(type), w: 6, h: 9, colSpan: 1, config: {} };
 }
 
@@ -5043,18 +5507,56 @@ registerWidget('countdown', {
       return '还有 ' + parts.minutes + ' 分开始';
     }
 
-    /** 详细模式：给到 天/时/分/秒 的完整读数（分秒不再随密度档位裁剪）。 */
+    /**
+     * 详细模式的读数：按密度档位渐进式披露。
+     * xs 只留一个主数字（天 > 时 > 分，秒位不再跳动）；sm 给「天 + 时」两段；
+     * md/lg 才是完整的 天/时/分/秒。大小屏共用同一份 DOM 结构，仅段数不同。
+     */
     function renderRemain(container, parts) {
       container.textContent = '';
+      // 微缩态：秒位既看不清也没必要每秒重绘，只留核心一段
+      if (tier === 'xs') {
+        const core = coreParts(parts);
+        container.appendChild(el('strong', null, core.value));
+        container.appendChild(el('small', null, core.unit));
+        return;
+      }
       const units = [['days', '天'], ['hours', '小时'], ['minutes', '分'], ['seconds', '秒']];
-      // detailed 是用户显式选择的「详细大卡」，即使卡片偏矮也要保留秒，字号交给 CSS 压
-      const count = 4;
+      const count = tier === 'sm' ? 2 : 4;
       units.slice(0, count).forEach(function (pair) {
         const strong = el('strong', null, String(parts[pair[0]]));
         const small = el('small', null, pair[1]);
         container.appendChild(strong);
         container.appendChild(small);
       });
+    }
+
+    /** 微缩态的过期读数：「已过期 N 天」，分钟级才是末位兜底。 */
+    function expiredMini(parts) {
+      if (parts.days > 0) return '已过期 ' + parts.days + ' 天';
+      if (parts.hours > 0) return '已过期 ' + parts.hours + ' 小时';
+      return '已过期 ' + parts.minutes + ' 分';
+    }
+
+    /** 微缩态的正计时读数：「已过 N 天」。 */
+    function elapsedMini(parts) {
+      if (parts.days > 0) return '已过 ' + parts.days + ' 天';
+      if (parts.hours > 0) return '已过 ' + parts.hours + ' 小时';
+      return '已过 ' + parts.minutes + ' 分';
+    }
+
+    /** 微缩态的倒数读数：「N 天」单段，不带时分秒。 */
+    function remainMini(parts) {
+      if (parts.days >= 1) return parts.days + ' 天';
+      if (parts.hours >= 1) return parts.hours + ' 小时';
+      return parts.minutes + ' 分';
+    }
+
+    /** 微缩态的正计时待开始读数：「还有 N 天」。 */
+    function pendingMini(parts) {
+      if (parts.days > 0) return '还有 ' + parts.days + ' 天';
+      if (parts.hours > 0) return '还有 ' + parts.hours + ' 小时';
+      return '还有 ' + parts.minutes + ' 分';
     }
 
     function rebuild() {
@@ -5114,6 +5616,8 @@ registerWidget('countdown', {
         // 三种模式的 DOM 结构不同，读数要落到各自的节点上
         const isCompact = row.mode === 'compact';
         const isGrid = row.mode === 'grid';
+        // 微缩态：只给核心天数/小时，分秒一律不渲染（也不每秒跳动）
+        const mini = tier === 'xs';
 
         if (row.targetTs === null) {
           if (isCompact) { row.remain.textContent = '——'; return; }
@@ -5134,17 +5638,17 @@ registerWidget('countdown', {
 
           if (elapsedMs < 0) {
             const wait = breakdown(elapsedMs);
-            if (isCompact) { row.remain.textContent = pendingText(wait); return; }
+            if (isCompact) { row.remain.textContent = mini ? pendingMini(wait) : pendingText(wait); return; }
             if (isGrid) { row.core.textContent = '未开始'; return; }
             row.badge.className = 'cd-badge';
             row.badge.textContent = '未开始';
-            row.remain.textContent = pendingText(wait);
+            row.remain.textContent = mini ? pendingMini(wait) : pendingText(wait);
             return;
           }
 
           const parts = breakdown(elapsedMs);
           if (isCompact) {
-            row.remain.textContent = elapsedText(parts);
+            row.remain.textContent = mini ? elapsedMini(parts) : elapsedText(parts);
             return;
           }
           if (isGrid) {
@@ -5164,7 +5668,7 @@ registerWidget('countdown', {
           const parts = breakdown(diff);
           row.item.classList.remove('expired');
           if (isCompact) {
-            row.remain.textContent = remainText(parts);
+            row.remain.textContent = mini ? remainMini(parts) : remainText(parts);
             return;
           }
           if (isGrid) {
@@ -5181,7 +5685,7 @@ registerWidget('countdown', {
           const parts = breakdown(diff);
           row.item.classList.add('expired');
           if (isCompact) {
-            row.remain.textContent = expiredText(parts);
+            row.remain.textContent = mini ? expiredMini(parts) : expiredText(parts);
             return;
           }
           if (isGrid) {
@@ -5190,7 +5694,7 @@ registerWidget('countdown', {
           }
           row.badge.className = 'cd-badge is-danger';
           row.badge.textContent = '已过期';
-          row.remain.textContent = expiredText(parts);
+          row.remain.textContent = mini ? expiredMini(parts) : expiredText(parts);
         }
       });
     }
@@ -6630,6 +7134,47 @@ registerWidget('bilibili_live', {
 
 /* ---------------------------- custom_embed ------------------------ */
 
+/**
+ * v24：把文本写进剪贴板。
+ * 生产环境是 http://192.168.x.x 这种非安全上下文，navigator.clipboard 不可用，
+ * 因此必须保留 execCommand 兜底，否则「点条目复制」在线上会静默失效。
+ */
+function copyTextToClipboard(text) {
+  const value = String(text === undefined || text === null ? '' : text);
+  if (!value) return Promise.resolve(false);
+  if (window.isSecureContext && navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(value).then(function () {
+      return true;
+    }).catch(function () {
+      return legacyCopyText(value);
+    });
+  }
+  return Promise.resolve(legacyCopyText(value));
+}
+
+/** 非安全上下文的复制兜底：临时 textarea + execCommand。 */
+function legacyCopyText(text) {
+  let area = null;
+  try {
+    area = el('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.top = '-1000px';
+    area.style.left = '0';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    area.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    return ok;
+  } catch (err) {
+    return false;
+  } finally {
+    if (area && area.parentNode) area.parentNode.removeChild(area);
+  }
+}
+
 /** 按 "data.list" 这类点路径取值，支持根数组。 */
 function pickByPath(root, pathText) {
   const path = String(pathText || '').trim().replace(/^\.+/, '');
@@ -6682,6 +7227,15 @@ registerWidget('custom_embed', {
     let mounted = true;
     let loading = false;
     let iframeNode = null;
+    // v24：多列列表的按高度折叠器（超出部分折成 +N 徽章，不产生内部滚动条）
+    let fitter = null;
+
+    function dropFitter() {
+      if (fitter) {
+        fitter.destroy();
+        fitter = null;
+      }
+    }
 
     function mode() {
       const cfg = current.config || {};
@@ -6694,6 +7248,7 @@ registerWidget('custom_embed', {
         iframeNode.remove();
         iframeNode = null;
       }
+      dropFitter();
       holder.textContent = '';
       holder.appendChild(stateNode);
       stateNode.hidden = false;
@@ -6812,30 +7367,127 @@ registerWidget('custom_embed', {
       }
     }
 
+    /**
+     * v24：列表布局模式。
+     *   auto（默认）= 流式多列，短词条不再留白，窄卡片自动退回单列；
+     *   grid = 强制多列网格；single = 维持原有单列外观（旧卡片行为完全一致）。
+     */
+    function layoutMode(cfg) {
+      const value = String((cfg || {}).layout || 'auto');
+      return value === 'grid' || value === 'single' ? value : 'auto';
+    }
+
+    /** 紧凑拆分：只有同时配了标题字段与副标题/数值字段才启用（否则退回常规排布）。 */
+    function compactSplit(cfg) {
+      if ((cfg || {}).compactSplit === false) return false;
+      return Boolean(String(cfg.titleField || '').trim() && String(cfg.subtitleField || '').trim());
+    }
+
+    /** 点击复制用的纯数值：优先副标题字段，其次标题字段。 */
+    function copyValueOf(cfg, titleText, valueText) {
+      if (String(cfg.subtitleField || '').trim() && valueText) return valueText;
+      return valueText || titleText;
+    }
+
+    /** 卡片内轻提示（复制成功/失败），1.2s 后自动隐藏，不占布局空间。 */
+    let toastNode = null;
+    let toastTimer = null;
+    function showCopyToast(text) {
+      if (!toastNode || !toastNode.isConnected) {
+        toastNode = el('div', 'api-copy-toast');
+        root.appendChild(toastNode);
+      }
+      toastNode.textContent = text;
+      toastNode.classList.add('is-show');
+      window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(function () {
+        if (toastNode) toastNode.classList.remove('is-show');
+      }, 1200);
+    }
+
     function renderApiList(items, cfg) {
       // v18：记录本轮落地的指纹，后台轮询算出同一指纹时整列表跳过重建
       renderedSig = listSignature(items, cfg);
       holder.textContent = '';
-      const list = el('div', 'api-list');
+      const mode = layoutMode(cfg);
+      const list = el('div', 'api-list embed-list');
+      if (mode !== 'single') {
+        list.classList.add('is-flow');
+        if (mode === 'grid') list.classList.add('is-grid');
+      }
+      const compact = compactSplit(cfg);
+      if (compact) list.classList.add('is-compact');
+      const canCopy = cfg.enableCopy !== false;
+
       const limit = Math.min(50, items.length);
       for (let i = 0; i < limit; i += 1) {
         const item = items[i];
         const titleRaw = cfg.titleField ? pickByPath(item, cfg.titleField) : item;
         const valueRaw = cfg.subtitleField ? pickByPath(item, cfg.subtitleField) : '';
         const linkRaw = cfg.linkField ? pickByPath(item, cfg.linkField) : '';
+        const linkText = displayValue(linkRaw);
+        const hasLink = /^https?:\/\//i.test(linkText);
+        const titleText = displayValue(titleRaw) || '（空）';
+        const valueText = displayValue(valueRaw);
 
-        const row = linkRaw && /^https?:\/\//i.test(String(linkRaw)) ? el('a', 'api-item') : el('div', 'api-item');
-        if (row.tagName === 'A') {
-          row.href = String(linkRaw);
+        // 配了链接字段时整行仍是 <a>（保持原有跳转语义）；
+        // 同时开启复制时，行内的纯数值区域单独承接点击复制，不再触发跳转
+        const row = hasLink ? el('a', 'api-item') : el('div', 'api-item');
+        if (hasLink) {
+          row.href = linkText;
           row.target = '_blank';
           row.rel = 'noopener noreferrer';
         }
-        row.appendChild(el('span', 'api-item-title', displayValue(titleRaw) || '（空）'));
-        const valueText = displayValue(valueRaw);
-        if (valueText) row.appendChild(el('span', 'api-item-value', valueText));
+        row.appendChild(el('span', 'api-item-title', titleText));
+        if (valueText) {
+          const valueNode = el('span', 'api-item-value', valueText);
+          if (canCopy) {
+            const payload = copyValueOf(cfg, titleText, valueText);
+            valueNode.title = '点击复制：' + payload;
+            row.classList.add('is-copy');
+            valueNode.addEventListener('click', function (event) {
+              // 阻止在 <a> 行里点数值时跳走
+              event.preventDefault();
+              event.stopPropagation();
+              Promise.resolve(copyTextToClipboard(payload)).then(function (ok) {
+                showCopyToast(ok ? '已复制 ' + payload : '复制失败，请手动选择');
+              });
+            });
+          }
+          row.appendChild(valueNode);
+        } else if (canCopy) {
+          // 没配副标题字段时，整行点击复制标题文本
+          row.classList.add('is-copy');
+          row.title = '点击复制：' + titleText;
+          row.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            Promise.resolve(copyTextToClipboard(titleText)).then(function (ok) {
+              showCopyToast(ok ? '已复制 ' + titleText : '复制失败，请手动选择');
+            });
+          });
+        }
+        // 行内跳转按钮：整行点击被复制占用时，仍保留一个明确的跳转入口
+        if (hasLink && canCopy && !valueText) {
+          const jump = el('a', 'api-item-link', '↗');
+          jump.href = linkText;
+          jump.target = '_blank';
+          jump.rel = 'noopener noreferrer';
+          jump.title = '在新标签页打开';
+          jump.addEventListener('click', function (event) { event.stopPropagation(); });
+          row.appendChild(jump);
+        }
         list.appendChild(row);
       }
       holder.appendChild(list);
+      // v24：多列/网格模式内容可能超出卡片高度 —— 按整行折成 +N 徽章，避免出现内部滚动条；
+      // 单列模式保持原有行为（不加折叠器），旧卡片观感完全不变
+      dropFitter();
+      if (mode !== 'single') {
+        fitter = attachListFitter(root, list, {
+          label: function (rest) { return '+' + rest + ' 项'; }
+        });
+      }
     }
 
     let lastKey = null;
@@ -6845,7 +7497,9 @@ registerWidget('custom_embed', {
     function configKey() {
       const cfg = current.config || {};
       if (mode() === 'json') {
-        return ['json', cfg.apiUrl, cfg.arrayPath, cfg.titleField, cfg.subtitleField, cfg.linkField].join('|');
+        return ['json', cfg.apiUrl, cfg.arrayPath, cfg.titleField, cfg.subtitleField, cfg.linkField,
+          // v24：布局模式 / 紧凑拆分 / 复制开关都影响渲染
+          layoutMode(cfg), compactSplit(cfg) ? 1 : 0, cfg.enableCopy !== false ? 1 : 0].join('|');
       }
       return ['iframe', cfg.iframeUrl, cfg.height, cfg.useEmbedProxy !== false ? 1 : 0].join('|');
     }
@@ -7039,6 +7693,57 @@ registerWidget('custom_embed', {
       ctx.notifyChange();
     });
     jsonFields.appendChild(formField('自动刷新间隔（秒）', refreshInput, '范围 15 ~ 3600。'));
+
+    // v24：列表布局与复制交互（全部可选，留空即维持原有单列外观）
+    if (typeof cfg.layout !== 'string') cfg.layout = 'auto';
+    if (typeof cfg.compactSplit !== 'boolean') cfg.compactSplit = true;
+    if (typeof cfg.enableCopy !== 'boolean') cfg.enableCopy = true;
+
+    const layoutSelect = el('select', 'input');
+    [
+      ['auto', '自动自适应（推荐）'],
+      ['grid', '强制多列网格'],
+      ['single', '强制单列']
+    ].forEach(function (pair) {
+      const option = el('option', null, pair[1]);
+      option.value = pair[0];
+      layoutSelect.appendChild(option);
+    });
+    layoutSelect.value = cfg.layout === 'grid' || cfg.layout === 'single' ? cfg.layout : 'auto';
+    layoutSelect.addEventListener('change', function () {
+      cfg.layout = layoutSelect.value;
+      ctx.notifyChange();
+    });
+    jsonFields.appendChild(formField('列表布局', layoutSelect,
+      '自动自适应与多列网格会把短词条并排成流式小卡，消除右侧空白；选「强制单列」则和以前完全一样。'));
+
+    const compactRow = el('label', 'check-row');
+    const compactCheck = el('input');
+    compactCheck.type = 'checkbox';
+    compactCheck.checked = cfg.compactSplit !== false;
+    compactCheck.addEventListener('change', function () {
+      cfg.compactSplit = compactCheck.checked;
+      ctx.notifyChange();
+    });
+    compactRow.appendChild(compactCheck);
+    compactRow.appendChild(document.createTextNode('标题与数值紧凑拆分展示'));
+    jsonFields.appendChild(compactRow);
+    jsonFields.appendChild(el('p', 'form-hint',
+      '同时配置「标题字段」与「副标题/数值字段」时生效：标题变小字标签，数值放大作主文本。'));
+
+    const copyRow = el('label', 'check-row');
+    const copyCheck = el('input');
+    copyCheck.type = 'checkbox';
+    copyCheck.checked = cfg.enableCopy !== false;
+    copyCheck.addEventListener('change', function () {
+      cfg.enableCopy = copyCheck.checked;
+      ctx.notifyChange();
+    });
+    copyRow.appendChild(copyCheck);
+    copyRow.appendChild(document.createTextNode('点击条目一键复制纯数值'));
+    jsonFields.appendChild(copyRow);
+    jsonFields.appendChild(el('p', 'form-hint',
+      '点数值区域复制纯数值（如地图密码），卡片内弹出轻提示；配了链接字段时右侧仍保留「↗」跳转入口。'));
 
     wrap.appendChild(iframeFields);
     wrap.appendChild(jsonFields);
@@ -7672,6 +8377,148 @@ function normalizeHttpActions(cfg) {
   return list;
 }
 
+/* ---------------- v23：KPI 主指标头 / 语义化状态徽章 / 状态变量 ---------------- */
+
+/** 状态徽章的语义色调（空字符串 = 中性灰）。 */
+const HTTP_BADGE_TONES = ['', 'ok', 'warn', 'danger', 'info'];
+/** 徽章规则支持的比较符。 */
+const HTTP_BADGE_OPS = ['>=', '>', '<=', '<', '==', '!=', 'contains'];
+
+/**
+ * v23：把徽章规则套到当前主响应上，返回真正要显示的徽章列表。
+ * 未命中任何规则（或规则没配路径）时返回空数组，渲染层因此不会多出节点。
+ */
+function resolveHttpBadges(data, cfg) {
+  const rules = normalizeHttpBadges(cfg);
+  const out = [];
+  rules.forEach(function (rule) {
+    if (out.length >= 3) return;
+    const actual = pickStatePath(data, rule.path);
+    if (actual === undefined) return;
+    if (!matchHttpBadge(rule, actual)) return;
+    const text = rule.label || displayValue(actual);
+    if (!text) return;
+    // 同文案同色调只留一条，避免多条规则命中时刷屏
+    const dup = out.some(function (item) { return item.text === text && item.tone === rule.tone; });
+    if (!dup) out.push({ text: text, tone: rule.tone });
+  });
+  return out;
+}
+
+/** 取主状态值：先按原样取，再兼容用户多写一层 "data." 前缀的主响应写法。 */
+function pickStatePath(root, pathText) {
+  const path = String(pathText || '').trim();
+  if (!path) return root;
+  const picked = pickByPath(root, path);
+  if (picked !== undefined) return picked;
+  return /^data[.\[]/.test(path) ? pickByPath(root, path.slice(4).replace(/^\./, '')) : undefined;
+}
+
+/**
+ * v23：KPI 主指标头的配置归一化。
+ * 每项 { label, path, unit }，最多取 2 项（主指标 + 副指标）；任何字段缺失都退回空值，
+ * 因此没配 KPI 的旧卡片拿到的永远是空数组，渲染时不会产生任何额外节点。
+ */
+function normalizeHttpKpis(cfg) {
+  const raw = cfg && Array.isArray(cfg.kpis) ? cfg.kpis : [];
+  const list = [];
+  raw.forEach(function (item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+    const path = typeof item.path === 'string' ? item.path.trim().slice(0, 200) : '';
+    if (!path) return;
+    list.push({
+      label: typeof item.label === 'string' ? item.label.trim().slice(0, 24) : '',
+      path: path,
+      unit: typeof item.unit === 'string' ? item.unit.trim().slice(0, 16) : ''
+    });
+  });
+  return list.slice(0, 2);
+}
+
+/** v23：语义化状态徽章规则归一化（每项 { path, op, value, label, tone }）。 */
+function normalizeHttpBadges(cfg) {
+  const raw = cfg && Array.isArray(cfg.badges) ? cfg.badges : [];
+  const list = [];
+  raw.forEach(function (item) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+    const path = typeof item.path === 'string' ? item.path.trim().slice(0, 200) : '';
+    if (!path) return;
+    const op = HTTP_BADGE_OPS.indexOf(item.op) !== -1 ? item.op : '==';
+    list.push({
+      path: path,
+      op: op,
+      value: item.value === undefined || item.value === null ? '' : String(item.value).slice(0, 40),
+      label: typeof item.label === 'string' ? item.label.trim().slice(0, 32) : '',
+      tone: HTTP_BADGE_TONES.indexOf(item.tone) !== -1 ? item.tone : ''
+    });
+  });
+  return list.slice(0, 6);
+}
+
+/** 规则是否命中当前值（数字能转就按数字比较，否则按字符串）。 */
+function matchHttpBadge(rule, actual) {
+  const left = displayValue(actual);
+  const right = String(rule.value === undefined ? '' : rule.value);
+  const numLeft = Number(left);
+  const numRight = Number(right);
+  const numeric = left !== '' && right !== '' && Number.isFinite(numLeft) && Number.isFinite(numRight);
+  switch (rule.op) {
+    case '>': return numeric ? numLeft > numRight : left > right;
+    case '>=': return numeric ? numLeft >= numRight : left >= right;
+    case '<': return numeric ? numLeft < numRight : left < right;
+    case '<=': return numeric ? numLeft <= numRight : left <= right;
+    case '!=': return numeric ? numLeft !== numRight : left !== right;
+    case 'contains': return right === '' ? false : left.toLowerCase().indexOf(right.toLowerCase()) !== -1;
+    default: return numeric ? numLeft === numRight : left === right;
+  }
+}
+
+/**
+ * v23：动作按钮里的动态状态变量。
+ * 在 URL / Headers / Body 里写：
+ *   {{data.attributes.temperature + 1}}  → 按当前主响应数值步进
+ *   {{toggle:data.relay}}                → 读当前布尔值并翻转
+ *   {{data.humidity}}                    → 直接取值
+ * 字符串值原样替换（便于塞进 JSON 字符串里），其它类型走 JSON 序列化。
+ */
+function expandHttpStateVars(text, data) {
+  const source = String(text === undefined || text === null ? '' : text);
+  if (source.indexOf('{{') === -1) return source;
+  return source.replace(/\{\{([^{}]*)\}\}/g, function (whole, inner) {
+    const expr = String(inner || '').trim();
+    if (!expr) return whole;
+
+    const toggle = expr.match(/^toggle\s*:\s*(.+)$/i);
+    if (toggle) {
+      const current = pickStatePath(data, toggle[1]);
+      const on = current === true || current === 1
+        || /^(on|true|1|open|yes)$/i.test(displayValue(current));
+      return on ? 'false' : 'true';
+    }
+
+    const step = expr.match(/^([^\s+\-*/%]+?)\s*([+\-*/%])\s*(-?\d+(?:\.\d+)?)$/);
+    if (step) {
+      const base = Number(pickStatePath(data, step[1]));
+      const delta = Number(step[3]);
+      if (!Number.isFinite(base) || !Number.isFinite(delta)) return whole;
+      let value = base;
+      if (step[2] === '+') value = base + delta;
+      else if (step[2] === '-') value = base - delta;
+      else if (step[2] === '*') value = base * delta;
+      else if (step[2] === '/') value = delta === 0 ? base : base / delta;
+      else value = delta === 0 ? base : base % delta;
+      // 去掉浮点误差（0.1+0.2 这类），最多保留 4 位小数
+      return String(Math.round(value * 10000) / 10000);
+    }
+
+    const picked = pickStatePath(data, expr);
+    if (picked === undefined) return whole;
+    if (typeof picked === 'string') return picked;
+    if (picked && typeof picked === 'object') return JSON.stringify(picked);
+    return String(picked);
+  });
+}
+
 /** 从响应里按点路径取出数组，取不到数组时退回关键指标模式。 */
 function resolveHttpItems(data, arrayPath) {
   const picked = pickByPath(data, arrayPath || '');
@@ -7702,6 +8549,12 @@ registerWidget('universal_http', {
     let applied = requestKey(widget.config || {});
     // v18：上一轮落到 DOM 上的数据指纹（null = 当前没有可展示数据）
     let renderedSig = null;
+    // v23：最近一次主响应数据（数据模式与动作模式的状态源共用）
+    // 动作按钮里的 {{data.xxx + 1}} / {{toggle:data.relay}} 都从这里取值
+    let stateData = null;
+    // v23：动作模式下顶部主状态区的容器，以及主状态回读的并发闸门
+    let headerSlot = null;
+    let stateBusy = false;
 
     function requestKey(cfg) {
       return JSON.stringify([
@@ -7718,6 +8571,9 @@ registerWidget('universal_http', {
         cfg.linkField || '',
         cfg.actionLabel || '',
         cfg.pollSec || 0,
+        // v23：KPI 主指标头与状态徽章规则的配置也纳入指纹
+        normalizeHttpKpis(cfg),
+        normalizeHttpBadges(cfg),
         // v8：动作按钮组的配置也纳入指纹，改按钮立即重绘
         Array.isArray(cfg.actions)
           ? cfg.actions.map(function (item) {
@@ -7759,8 +8615,11 @@ registerWidget('universal_http', {
       renderedSig = null;
     }
 
-    /** 组装请求体：动作按钮与数据模式共用；Headers / Body 都允许填 JSON 文本。 */
-    function buildRequest(source) {
+    /**
+     * 组装请求体：动作按钮与数据模式共用；Headers / Body 都允许填 JSON 文本。
+     * expandVars=true 时（动作触发）把 {{...}} 动态状态变量展开成当前主响应的值。
+     */
+    function buildRequest(source, expandVars) {
       const cfg = source || current.config || {};
       const targetUrl = String(cfg.url || '').trim();
       if (!targetUrl) throw new Error('还没有填写目标 URL');
@@ -7770,6 +8629,10 @@ registerWidget('universal_http', {
         targetUrl: targetUrl,
         method: String(cfg.method || 'GET').toUpperCase()
       };
+
+      // v23：动作按钮里的动态状态变量（{{data.x + 1}} / {{toggle:data.relay}}）
+      // 只有动作触发时才展开：数据模式的主请求不该被上一次响应反向影响
+      const withVars = expandVars === true;
 
       // 数据模式用 headersText/bodyText，动作按钮用 headers/body（归一化后都是字符串）
       const headersText = String(
@@ -7792,6 +8655,22 @@ registerWidget('universal_http', {
       ).trim();
       if (bodyText && payload.method !== 'GET' && payload.method !== 'HEAD') {
         payload.body = bodyText;
+      }
+
+      // v23：最后统一做一遍占位符展开，URL / Headers / Body 全部覆盖
+      if (withVars) {
+        payload.targetUrl = expandHttpStateVars(payload.targetUrl, stateData);
+        if (payload.headers) {
+          Object.keys(payload.headers).forEach(function (key) {
+            const raw = payload.headers[key];
+            payload.headers[key] = typeof raw === 'string'
+              ? expandHttpStateVars(raw, stateData)
+              : raw;
+          });
+        }
+        if (typeof payload.body === 'string') {
+          payload.body = expandHttpStateVars(payload.body, stateData);
+        }
       }
 
       return payload;
@@ -7827,6 +8706,13 @@ registerWidget('universal_http', {
       const metrics = cfg.display === 'metrics';
       const limit = Math.min(metrics ? 12 : 50, items.length);
       const out = [];
+      // v23：KPI 主指标头与状态徽章也属于「会显示到界面上的文本」
+      const kpiText = normalizeHttpKpis(cfg).map(function (kpi) {
+        return [kpi.label, displayValue(pickStatePath(result ? result.data : null, kpi.path)), kpi.unit].join('\u0001');
+      }).join('\u0002');
+      const badgeText = resolveHttpBadges(result ? result.data : null, cfg).map(function (badge) {
+        return [badge.tone, badge.text].join('\u0001');
+      }).join('\u0002');
       for (let i = 0; i < limit; i += 1) {
         const item = items[i];
         if (metrics) {
@@ -7842,7 +8728,7 @@ registerWidget('universal_http', {
           out.push([displayValue(titleRaw), displayValue(valueRaw), displayValue(linkRaw)].join('\u0001'));
         }
       }
-      return [metrics ? 'metrics' : 'list', items.length, out.join('\u0002')].join('\u0003');
+      return [metrics ? 'metrics' : 'list', items.length, out.join('\u0002'), kpiText, badgeText].join('\u0003');
     }
 
     async function send(silent) {
@@ -7914,7 +8800,8 @@ registerWidget('universal_http', {
 
       let payload;
       try {
-        payload = buildRequest(action);
+        // v23：动作触发时展开 {{...}} 动态状态变量（读的是当前主响应值）
+        payload = buildRequest(action, true);
       } catch (err) {
         setActionStatus(label + ' · ' + (err.message || '配置不完整'), 'error');
         return;
@@ -7933,6 +8820,17 @@ registerWidget('universal_http', {
           label + ' · HTTP ' + code + ' · ' + actionSummary(action, result),
           result.ok === false ? 'error' : 'ok'
         );
+        // v23：动作成功后按配置自动回读主状态，让 KPI / 徽章立刻反映新值
+        // 注意：动作模式下 send() 只服务数据模式（会直接 skip），必须走 fetchState
+        if (result.ok !== false && autoRefreshAfterAction()) {
+          const refreshed = await fetchState();
+          if (refreshed && actionStatus && actionStatus.isConnected) {
+            setActionStatus(
+              label + ' · HTTP ' + code + ' · 已刷新主状态 · ' + actionSummary(action, result),
+              'ok'
+            );
+          }
+        }
       } catch (err) {
         setActionStatus(label + ' · 失败：' + (err && err.message ? err.message : '网络异常'), 'error');
       } finally {
@@ -7943,10 +8841,21 @@ registerWidget('universal_http', {
       }
     }
 
+    /**
+     * v23：动作执行后是否自动刷新主状态。
+     * 默认开启（读 config.refreshAfterAction），但只有数据模式配了可用 URL 才有意义。
+     */
+    function autoRefreshAfterAction() {
+      const cfg = current.config || {};
+      if (cfg.refreshAfterAction === false) return false;
+      return /^https?:\/\//i.test(String(cfg.url || '').trim());
+    }
+
     function renderActionPanel() {
       refreshBtn.hidden = true;
       dropFitter();
       holder.textContent = '';
+      headerSlot = null;
 
       const list = actions();
       const grid = el('div', 'uh-actions');
@@ -7964,6 +8873,14 @@ registerWidget('universal_http', {
         grid.appendChild(btn);
       });
 
+      // v23：动作模式配了 KPI / 徽章时，顶部先留出主状态区（回读成功后再填充）
+      const hasHeader = normalizeHttpKpis(current.config || {}).length > 0
+        || normalizeHttpBadges(current.config || {}).length > 0;
+      if (hasHeader) {
+        headerSlot = el('div', 'uh-action-head');
+        holder.appendChild(headerSlot);
+      }
+
       if (grid.children.length) {
         holder.appendChild(grid);
       } else {
@@ -7975,6 +8892,85 @@ registerWidget('universal_http', {
         : '在设置中新增按钮后即可一键触发');
       actionStatus.setAttribute('aria-live', 'polite');
       holder.appendChild(actionStatus);
+
+      // v23：动作模式下也要有主状态，否则 KPI/徽章与 {{...}} 状态变量都取不到值
+      if (hasHeader || hasStateVars()) fetchState();
+    }
+
+    /** v23：动作按钮里出现 {{...}} 占位符时同样需要主状态（即便没配 KPI）。 */
+    function hasStateVars() {
+      const list = actions();
+      for (let i = 0; i < list.length; i += 1) {
+        const item = list[i];
+        const blob = String(item.url || '') + String(item.headers || '') + String(item.body || '');
+        if (blob.indexOf('{{') !== -1) return true;
+      }
+      return false;
+    }
+
+    /**
+     * v23：KPI 主指标头 + 语义化状态徽章。
+     * 两者都没配（旧卡片）时返回 null —— 调用方因此不会插入任何节点，外观与行为完全不变。
+     */
+    function buildHttpHeader(data) {
+      const cfg = current.config || {};
+      const kpis = normalizeHttpKpis(cfg);
+      const badges = resolveHttpBadges(data, cfg);
+      if (!kpis.length && !badges.length) return null;
+
+      const bar = el('div', 'uh-kpibar');
+      kpis.forEach(function (kpi) {
+        const value = displayValue(pickStatePath(data, kpi.path));
+        const box = el('div', 'uh-kpi');
+        if (kpi.label) box.appendChild(el('div', 'uh-kpi-label', kpi.label));
+        const line = el('div', 'uh-kpi-value');
+        line.appendChild(el('span', 'uh-kpi-num', value || '—'));
+        if (kpi.unit) line.appendChild(el('span', 'uh-kpi-unit', kpi.unit));
+        box.appendChild(line);
+        bar.appendChild(box);
+      });
+
+      if (badges.length) {
+        const wrap = el('div', 'uh-badges');
+        badges.forEach(function (badge) {
+          wrap.appendChild(el('span', 'uh-badge' + (badge.tone ? ' is-' + badge.tone : ''), badge.text));
+        });
+        bar.appendChild(wrap);
+      }
+
+      // 只有徽章没有 KPI 时，整条不需要上边距压缩
+      if (!kpis.length) bar.classList.add('is-badges-only');
+      return bar;
+    }
+
+    /** 动作模式顶部的主状态区（KPI / 徽章），拉不到主状态时保持空占位。 */
+    function paintActionHeader() {
+      if (!headerSlot || !headerSlot.isConnected) return;
+      headerSlot.textContent = '';
+      const header = buildHttpHeader(stateData);
+      if (header) headerSlot.appendChild(header);
+    }
+
+    /**
+     * v23：动作模式下独立回读主状态（不经过 send/renderDataResult，避免重绘按钮网格）。
+     * 成功返回 true 并刷新顶部 KPI/徽章，供「动作执行后自动刷新」与变量取值使用。
+     */
+    async function fetchState() {
+      const cfg = current.config || {};
+      if (!/^https?:\/\//i.test(String(cfg.url || '').trim())) return false;
+      if (stateBusy) return false;
+      stateBusy = true;
+      try {
+        const result = await postProxy(buildRequest(cfg, false));
+        stateData = result ? result.data : null;
+        paintActionHeader();
+        return true;
+      } catch (err) {
+        console.warn('[万能请求] 主状态回读失败：', err && err.message ? err.message : err);
+        return false;
+      } finally {
+        stateBusy = false;
+      }
     }
 
     function renderDataResult(result, sig) {
@@ -7984,6 +8980,10 @@ registerWidget('universal_http', {
       const cfg = current.config || {};
       const items = resolveHttpItems(result.data, cfg.arrayPath);
       holder.textContent = '';
+
+      // v23：KPI 主指标头 + 语义化状态徽章（未配置时 buildHttpHeader 返回 null，DOM 完全不变）
+      const header = buildHttpHeader(result ? result.data : null);
+      if (header) holder.appendChild(header);
 
       if (!items.length) {
         holder.appendChild(el('div', 'uh-state', '没有解析出数据（检查「数组路径」是否匹配响应结构）。'));
@@ -8405,6 +9405,249 @@ registerWidget('universal_http', {
     commonPanel.appendChild(formField('自定义 Headers（JSON）', headersArea));
     commonPanel.appendChild(formField('Request Body（JSON）', bodyArea, 'GET 请求会忽略 Body。'));
 
+    /* ---- v23：增强项（全部可选，留空 = 与原来完全一致）---- */
+    const enhancePanel = el('div');
+    enhancePanel.appendChild(el('p', 'form-hint',
+      '以下增强项都是可选的：不配置时卡片外观与交互和之前完全一样。'));
+
+    // 1) KPI 主指标头：最多 2 项，各绑定一个 JSON 路径与单位
+    const kpiList = el('div', 'uh-act-list');
+    enhancePanel.appendChild(el('p', 'form-hint', '主指标头：从主响应里按路径取 1~2 个值，显示在卡片顶部。'));
+    enhancePanel.appendChild(kpiList);
+
+    const addKpiBtn = el('button', 'btn btn-ghost btn-sm uh-act-add', '+ 添加主指标');
+    addKpiBtn.type = 'button';
+    enhancePanel.appendChild(addKpiBtn);
+
+    function kpiRows() {
+      if (!Array.isArray(cfg.kpis)) cfg.kpis = [];
+      return cfg.kpis;
+    }
+
+    function kpiRow(item, index, list) {
+      const box = el('div', 'uh-act-item');
+      const head = el('div', 'uh-act-head');
+      head.appendChild(el('span', 'uh-act-index', String(index + 1)));
+      const tools = el('div', 'uh-act-tools');
+      const delBtn = el('button', 'mini-btn', '✕');
+      delBtn.type = 'button';
+      delBtn.title = '删除这个主指标';
+      delBtn.addEventListener('click', function () {
+        list.splice(index, 1);
+        ctx.notifyChange();
+        renderKpiList();
+      });
+      tools.appendChild(delBtn);
+      head.appendChild(tools);
+      box.appendChild(head);
+
+      const row = el('div', 'uh-kpi-row');
+
+      const labelInput = el('input', 'input');
+      labelInput.type = 'text';
+      labelInput.maxLength = 24;
+      labelInput.value = item.label || '';
+      labelInput.placeholder = '标签（如 温度）';
+      labelInput.addEventListener('input', function () {
+        item.label = labelInput.value.trim().slice(0, 24);
+        ctx.notifyChange();
+      });
+
+      const kpiPathInput = el('input', 'input');
+      kpiPathInput.type = 'text';
+      kpiPathInput.maxLength = 200;
+      kpiPathInput.value = item.path || '';
+      kpiPathInput.placeholder = 'JSON 路径（如 data.state.temperature）';
+      kpiPathInput.addEventListener('input', function () {
+        item.path = kpiPathInput.value.trim().slice(0, 200);
+        ctx.notifyChange();
+      });
+
+      const unitInput = el('input', 'input uh-kpi-unit-input');
+      unitInput.type = 'text';
+      unitInput.maxLength = 16;
+      unitInput.value = item.unit || '';
+      unitInput.placeholder = '单位';
+      unitInput.addEventListener('input', function () {
+        item.unit = unitInput.value.trim().slice(0, 16);
+        ctx.notifyChange();
+      });
+
+      row.appendChild(labelInput);
+      row.appendChild(kpiPathInput);
+      row.appendChild(unitInput);
+      box.appendChild(row);
+      return box;
+    }
+
+    function renderKpiList() {
+      const list = kpiRows();
+      kpiList.textContent = '';
+      if (!list.length) {
+        kpiList.appendChild(el('p', 'form-hint uh-act-empty', '还没有主指标（留空则不显示指标头）。'));
+        addKpiBtn.disabled = false;
+        return;
+      }
+      list.forEach(function (item, index) {
+        kpiList.appendChild(kpiRow(item, index, list));
+      });
+      // 最多两项，满了就禁掉新增
+      addKpiBtn.disabled = list.length >= 2;
+    }
+
+    addKpiBtn.addEventListener('click', function () {
+      const list = kpiRows();
+      if (list.length >= 2) return;
+      list.push({ label: '', path: '', unit: '' });
+      ctx.notifyChange();
+      renderKpiList();
+    });
+
+    // 2) 语义化状态徽章规则
+    const badgeList = el('div', 'uh-act-list');
+    enhancePanel.appendChild(el('p', 'form-hint',
+      '状态徽章：按路径取值与阈值比较，命中就显示对应文案与颜色（最多 3 条同时显示）。'));
+    enhancePanel.appendChild(badgeList);
+
+    const addBadgeBtn = el('button', 'btn btn-ghost btn-sm uh-act-add', '+ 添加徽章规则');
+    addBadgeBtn.type = 'button';
+    enhancePanel.appendChild(addBadgeBtn);
+
+    function badgeRows() {
+      if (!Array.isArray(cfg.badges)) cfg.badges = [];
+      return cfg.badges;
+    }
+
+    function badgeRow(item, index, list) {
+      const box = el('div', 'uh-act-item');
+      const head = el('div', 'uh-act-head');
+      head.appendChild(el('span', 'uh-act-index', String(index + 1)));
+      const tools = el('div', 'uh-act-tools');
+      const delBtn = el('button', 'mini-btn', '✕');
+      delBtn.type = 'button';
+      delBtn.title = '删除这条规则';
+      delBtn.addEventListener('click', function () {
+        list.splice(index, 1);
+        ctx.notifyChange();
+        renderBadgeList();
+      });
+      tools.appendChild(delBtn);
+      head.appendChild(tools);
+      box.appendChild(head);
+
+      function badgeField(control) {
+        return control;
+      }
+
+      const condRow = el('div', 'uh-kpi-row');
+      const badgePathInput = el('input', 'input');
+      badgePathInput.type = 'text';
+      badgePathInput.maxLength = 200;
+      badgePathInput.value = item.path || '';
+      badgePathInput.placeholder = 'JSON 路径（如 data.state）';
+      badgePathInput.addEventListener('input', function () {
+        item.path = badgePathInput.value.trim().slice(0, 200);
+        ctx.notifyChange();
+      });
+
+      const opSelect = el('select', 'input uh-kpi-unit-input');
+      HTTP_BADGE_OPS.forEach(function (op) {
+        const option = el('option', null, op);
+        option.value = op;
+        opSelect.appendChild(option);
+      });
+      opSelect.value = HTTP_BADGE_OPS.indexOf(item.op) !== -1 ? item.op : '==';
+      opSelect.addEventListener('change', function () {
+        item.op = opSelect.value;
+        ctx.notifyChange();
+      });
+
+      const valueInput = el('input', 'input uh-kpi-unit-input');
+      valueInput.type = 'text';
+      valueInput.maxLength = 40;
+      valueInput.value = item.value === undefined ? '' : String(item.value);
+      valueInput.placeholder = '比较值';
+      valueInput.addEventListener('input', function () {
+        item.value = valueInput.value.trim().slice(0, 40);
+        ctx.notifyChange();
+      });
+
+      condRow.appendChild(badgePathInput);
+      condRow.appendChild(opSelect);
+      condRow.appendChild(valueInput);
+      box.appendChild(condRow);
+
+      const lookRow = el('div', 'uh-kpi-row');
+      const badgeLabelInput = el('input', 'input');
+      badgeLabelInput.type = 'text';
+      badgeLabelInput.maxLength = 32;
+      badgeLabelInput.value = item.label || '';
+      badgeLabelInput.placeholder = '命中后显示的文字（如 运行中）';
+      badgeLabelInput.addEventListener('input', function () {
+        item.label = badgeLabelInput.value.trim().slice(0, 32);
+        ctx.notifyChange();
+      });
+
+      const toneSelect = el('select', 'input uh-kpi-unit-input');
+      [['', '灰'], ['ok', '绿'], ['warn', '橙'], ['danger', '红'], ['info', '蓝']].forEach(function (pair) {
+        const option = el('option', null, pair[1]);
+        option.value = pair[0];
+        toneSelect.appendChild(option);
+      });
+      toneSelect.value = HTTP_BADGE_TONES.indexOf(item.tone) !== -1 ? item.tone : '';
+      toneSelect.addEventListener('change', function () {
+        item.tone = toneSelect.value;
+        ctx.notifyChange();
+      });
+
+      lookRow.appendChild(badgeLabelInput);
+      lookRow.appendChild(toneSelect);
+      box.appendChild(lookRow);
+      return box;
+    }
+
+    function renderBadgeList() {
+      const list = badgeRows();
+      badgeList.textContent = '';
+      if (!list.length) {
+        badgeList.appendChild(el('p', 'form-hint uh-act-empty', '还没有徽章规则（留空则不显示徽章）。'));
+        addBadgeBtn.disabled = false;
+        return;
+      }
+      list.forEach(function (item, index) {
+        badgeList.appendChild(badgeRow(item, index, list));
+      });
+      addBadgeBtn.disabled = list.length >= 6;
+    }
+
+    addBadgeBtn.addEventListener('click', function () {
+      const list = badgeRows();
+      if (list.length >= 6) return;
+      list.push({ path: '', op: '==', value: '', label: '', tone: '' });
+      ctx.notifyChange();
+      renderBadgeList();
+    });
+
+    renderKpiList();
+    renderBadgeList();
+
+    // 3) 动作执行后自动回读主状态（默认开启，只在配了主请求 URL 时生效）
+    const afterAction = el('input');
+    afterAction.type = 'checkbox';
+    afterAction.checked = cfg.refreshAfterAction !== false;
+    afterAction.addEventListener('change', function () {
+      cfg.refreshAfterAction = afterAction.checked;
+      ctx.notifyChange();
+    });
+    const afterActionRow = el('label', 'uh-act-row');
+    afterActionRow.appendChild(afterAction);
+    afterActionRow.appendChild(el('span', 'form-hint', '动作执行成功后自动重新拉取主请求，刷新指标头与徽章'));
+    enhancePanel.appendChild(afterActionRow);
+
+    enhancePanel.appendChild(el('p', 'form-hint',
+      '动作按钮的 URL / Headers / Body 里可以写动态状态变量：'
+      + '{{data.state.temperature + 1}}（数值步进）、{{toggle:data.relay}}（开关翻转）、{{data.humidity}}（取值）。'));
+
     methodSelect.addEventListener('change', function () {
       cfg.method = methodSelect.value;
       ctx.notifyChange();
@@ -8433,6 +9676,8 @@ registerWidget('universal_http', {
     wrap.appendChild(commonPanel);
     wrap.appendChild(dataPanel);
     wrap.appendChild(actionPanel);
+    // v23：增强项在两种模式下都可见（动作模式同样用顶部主请求作为状态源）
+    wrap.appendChild(enhancePanel);
     syncPanels();
 
     return wrap;
@@ -10391,6 +11636,970 @@ registerWidget('weather', {
   }
 });
 
+/* ---------------------- notification_inbox ------------------------ */
+
+/** v21：消息等级的中文短标签，卡片与消息中心共用。 */
+const NOTIFY_LEVEL_TEXT = { info: '信息', success: '成功', warning: '注意', error: '告警' };
+
+function notifyLevelText(level) {
+  return NOTIFY_LEVEL_TEXT[level] || '信息';
+}
+
+/** 拉一次收件箱；失败时抛出，让调用方决定是保留旧内容还是显示状态文案。 */
+async function fetchNotifyList() {
+  const response = await fetch('/api/notify', { cache: 'no-store' });
+  const payload = await response.json();
+  if (!response.ok || !payload || payload.ok === false) {
+    throw new Error((payload && payload.error) || ('HTTP ' + response.status));
+  }
+  return {
+    items: Array.isArray(payload.items) ? payload.items : [],
+    unread: Number(payload.unread) || 0,
+    total: Number(payload.total) || 0
+  };
+}
+
+/** 收件箱有变化（已读 / 清空 / 新消息）时广播一次，各卡片自行决定是否重绘。 */
+function notifyInboxChanged() {
+  window.dispatchEvent(new CustomEvent('startpage:notify-changed'));
+}
+
+/** 新消息浮窗：全局只有一个，重复触发只替换内容并重新计时。 */
+const notifyAlert = (function () {
+  let node = null;
+  let timer = 0;
+
+  function ensure() {
+    if (node && node.isConnected) return node;
+    node = el('div', 'ni-alert');
+    node.setAttribute('role', 'status');
+    node.setAttribute('aria-live', 'polite');
+    node.addEventListener('click', function () {
+      hide();
+      messageCenter.open('');
+    });
+    document.body.appendChild(node);
+    return node;
+  }
+
+  function hide() {
+    window.clearTimeout(timer);
+    if (node) node.classList.remove('show');
+  }
+
+  function show(message) {
+    if (!message) return;
+    const box = ensure();
+    box.textContent = '';
+    const head = el('div', 'ni-alert-head');
+    const lvl = el('span', 'ni-lvl' + (message.level && message.level !== 'info' ? ' is-' + message.level : ''),
+      notifyLevelText(message.level));
+    head.appendChild(lvl);
+    head.appendChild(el('span', null, message.topic || 'default'));
+    head.appendChild(el('span', null, fmtFeedTime(message.createdAt)));
+    box.appendChild(head);
+    box.appendChild(el('div', 'ni-alert-title', message.title || '(无标题)'));
+    if (message.body) box.appendChild(el('div', 'ni-alert-body', message.body));
+    box.classList.remove('show');
+    // 强制一次重排，连续两条消息也能重新播放滑入动画
+    void box.offsetWidth;
+    box.classList.add('show');
+    window.clearTimeout(timer);
+    timer = window.setTimeout(hide, 5200);
+  }
+
+  return { show: show, hide: hide };
+})();
+
+/** 消息中心弹窗：复用书签浮层的毛玻璃观感，按 topic 筛选、一键已读与清空。 */
+const messageCenter = (function () {
+  let scrim = null;
+  let body = null;
+  let subLine = null;
+  let chipRow = null;
+  let activeTopic = '';
+  let cache = { items: [], unread: 0, total: 0 };
+  let busy = false;
+
+  function ensure() {
+    if (scrim && scrim.isConnected) return;
+    scrim = el('div', 'ni-scrim');
+    scrim.setAttribute('aria-hidden', 'true');
+    const panel = el('div', 'ni-panel');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-label', '消息中心');
+
+    const head = el('div', 'ni-panel-head');
+    head.appendChild(el('h2', 'ni-panel-title', '消息中心'));
+    subLine = el('span', 'ni-panel-sub', '');
+    head.appendChild(subLine);
+    const closeBtn = el('button', 'icon-btn', '×');
+    closeBtn.type = 'button';
+    closeBtn.title = '关闭';
+    closeBtn.setAttribute('aria-label', '关闭');
+    closeBtn.addEventListener('click', close);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+
+    const tools = el('div', 'ni-panel-tools');
+    chipRow = el('div', 'ni-panel-tools');
+    chipRow.style.padding = '0';
+    chipRow.style.border = '0';
+    tools.appendChild(chipRow);
+    tools.appendChild(el('span', 'ni-spacer'));
+    const readBtn = el('button', 'ni-act', '全部已读');
+    readBtn.type = 'button';
+    readBtn.addEventListener('click', function () { markAllRead(); });
+    tools.appendChild(readBtn);
+    const clearBtn = el('button', 'ni-act is-danger', '清空');
+    clearBtn.type = 'button';
+    clearBtn.addEventListener('click', function () { clearAll(); });
+    tools.appendChild(clearBtn);
+    panel.appendChild(tools);
+
+    body = el('div', 'ni-panel-body');
+    panel.appendChild(body);
+
+    const foot = el('div', 'ni-panel-foot');
+    foot.appendChild(el('span', null, '外部推送统一入口：POST /api/notify（支持 Bark / ntfy / 通用 Webhook）'));
+    panel.appendChild(foot);
+
+    scrim.appendChild(panel);
+    scrim.addEventListener('click', function (event) {
+      if (event.target === scrim) close();
+    });
+    document.body.appendChild(scrim);
+  }
+
+  function close() {
+    if (!scrim) return;
+    scrim.classList.remove('show');
+    scrim.setAttribute('aria-hidden', 'true');
+  }
+
+  function pct(count) {
+    return String(Math.min(999, Math.max(0, Math.round(Number(count) || 0))));
+  }
+
+  function renderChips() {
+    chipRow.textContent = '';
+    const topics = [];
+    cache.items.forEach(function (item) {
+      if (topics.indexOf(item.topic) === -1) topics.push(item.topic);
+    });
+    const mk = function (value, label) {
+      const chip = el('button', 'ni-chip' + (activeTopic === value ? ' is-active' : ''), label);
+      chip.type = 'button';
+      chip.addEventListener('click', function () {
+        activeTopic = value;
+        render();
+      });
+      chipRow.appendChild(chip);
+    };
+    mk('', '全部 ' + pct(cache.total));
+    topics.slice(0, 8).forEach(function (topic) {
+      const count = cache.items.filter(function (item) { return item.topic === topic; }).length;
+      mk(topic, topic + ' ' + pct(count));
+    });
+  }
+
+  function setRead(ids) {
+    return fetch('/api/notify/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ids ? { ids: ids } : { all: true })
+    });
+  }
+
+  async function markAllRead() {
+    if (busy) return;
+    busy = true;
+    try {
+      await setRead(null);
+      await reload();
+      notifyInboxChanged();
+    } catch (err) {
+      showToast('标记已读失败：' + (err && err.message ? err.message : '网络异常'), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function clearAll() {
+    if (busy) return;
+    busy = true;
+    try {
+      await fetch('/api/notify' + (activeTopic ? '/' + encodeURIComponent(activeTopic) : ''), { method: 'DELETE' });
+      await reload();
+      notifyInboxChanged();
+    } catch (err) {
+      showToast('清空消息失败：' + (err && err.message ? err.message : '网络异常'), 'error');
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function reload() {
+    try {
+      cache = await fetchNotifyList();
+    } catch (err) {
+      body.textContent = '';
+      body.appendChild(el('p', 'ni-empty', '读取消息失败：' + (err && err.message ? err.message : '网络异常')));
+      return;
+    }
+    render();
+  }
+
+  function render() {
+    renderChips();
+    subLine.textContent = cache.total + ' 条 · ' + cache.unread + ' 条未读';
+    body.textContent = '';
+    const list = activeTopic
+      ? cache.items.filter(function (item) { return item.topic === activeTopic; })
+      : cache.items;
+    if (!list.length) {
+      body.appendChild(el('p', 'ni-empty', activeTopic ? '这个频道还没有消息。' : '收件箱是空的。'));
+      return;
+    }
+    list.forEach(function (item) {
+      const card = el('div', 'ni-msg' + (item.read ? '' : ' is-unread'));
+      const head = el('div', 'ni-msg-head');
+      head.appendChild(el('span', 'ni-lvl' + (item.level !== 'info' ? ' is-' + item.level : ''), notifyLevelText(item.level)));
+      head.appendChild(el('span', 'ni-msg-title', item.title || '(无标题)'));
+      head.appendChild(el('span', 'ni-msg-meta', fmtDateTime(item.createdAt).slice(5)));
+      card.appendChild(head);
+
+      const text = el('div', 'ni-msg-body is-clamped', item.body || '');
+      card.appendChild(text);
+
+      const foot = el('div', 'ni-msg-foot');
+      foot.appendChild(el('span', 'ni-msg-topic', item.topic));
+      if (item.url) {
+        const link = el('a', 'ni-msg-link', '打开链接');
+        link.href = item.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        foot.appendChild(link);
+      }
+      if (item.body && item.body.length > 90) {
+        const more = el('button', 'ni-msg-more', '展开全文');
+        more.type = 'button';
+        more.addEventListener('click', function () {
+          const clamped = text.classList.toggle('is-clamped');
+          more.textContent = clamped ? '展开全文' : '收起';
+        });
+        foot.appendChild(more);
+      }
+      if (!item.read) {
+        const readOne = el('button', 'ni-msg-more', '标为已读');
+        readOne.type = 'button';
+        readOne.addEventListener('click', async function () {
+          try {
+            await setRead([item.id]);
+            await reload();
+            notifyInboxChanged();
+          } catch (err) {
+            showToast('标记已读失败：' + (err && err.message ? err.message : '网络异常'), 'error');
+          }
+        });
+        foot.appendChild(readOne);
+      }
+      card.appendChild(foot);
+      body.appendChild(card);
+    });
+  }
+
+  async function open(topic) {
+    ensure();
+    activeTopic = topic || '';
+    scrim.classList.add('show');
+    scrim.setAttribute('aria-hidden', 'false');
+    await reload();
+  }
+
+  return { open: open, close: close };
+})();
+
+registerWidget('notification_inbox', {
+  label: '消息收件箱',
+  description: '接收 Bark / ntfy / Webhook 推送，滚动保留最近 200 条',
+  create: function (widget, ctx) {
+    const root = el('div', 'w-notify');
+    const stateNode = el('div', 'ni-state');
+    const listNode = el('div', 'ni-list');
+    const miniNode = el('div', 'ni-mini');
+    const badgeNode = el('div', 'ni-badge-mode');
+    const tickerNode = el('div', 'ni-ticker');
+    root.appendChild(stateNode);
+    root.appendChild(tickerNode);
+    root.appendChild(miniNode);
+    root.appendChild(badgeNode);
+    root.appendChild(listNode);
+
+    const countBadge = el('button', 'ni-count is-zero head-action', '0');
+    countBadge.type = 'button';
+    countBadge.title = '打开消息中心';
+    countBadge.addEventListener('click', function () {
+      messageCenter.open('');
+    });
+
+    let current = widget;
+    let mounted = true;
+    let loading = false;
+    let tier = 'md';
+    let payload = { items: [], unread: 0, total: 0 };
+    let renderedSig = '';
+    let seenIds = null;
+
+    function cfg() {
+      return current.config || {};
+    }
+
+    function mode() {
+      const forced = cfg().displayMode;
+      if (forced === 'list' || forced === 'ticker' || forced === 'badge') return forced;
+      if (tier === 'xs') return 'mini';
+      // 矮而宽的卡（含 h 很小时的通栏卡）用跑马灯，避免列表被压成半条
+      if (tier === 'sm') return 'ticker';
+      return 'list';
+    }
+
+    function showState(text) {
+      stateNode.hidden = false;
+      stateNode.textContent = text;
+      listNode.hidden = true;
+      miniNode.hidden = true;
+      badgeNode.hidden = true;
+      tickerNode.hidden = true;
+    }
+
+    function fillTicker() {
+      tickerNode.textContent = '';
+      const track = el('div', 'ni-track');
+      const group = el('div', 'ni-group');
+      // 两份完全相同的内容首尾相接，动画滚到 -50% 时正好接回起点
+      for (let copy = 0; copy < 2; copy += 1) {
+        payload.items.forEach(function (item) {
+          const span = el('span');
+          span.appendChild(el('i', 'ni-tick-lvl', notifyLevelText(item.level)));
+          span.appendChild(document.createTextNode(item.title || '(无标题)'));
+          span.appendChild(el('i', 'ni-tick-time', fmtFeedTime(item.createdAt)));
+          group.appendChild(span);
+        });
+      }
+      track.appendChild(group);
+      tickerNode.appendChild(track);
+      // 内容越长滚得越久，保证阅读速度大致恒定
+      const chars = payload.items.reduce(function (sum, item) {
+        return sum + String(item.title || '').length + 18;
+      }, 0);
+      tickerNode.style.setProperty('--ni-dur', Math.max(14, Math.min(90, chars * 0.42)) + 's');
+    }
+
+    function render() {
+      const sig = JSON.stringify({
+        mode: mode(),
+        unread: payload.unread,
+        total: payload.total,
+        ids: payload.items.map(function (item) { return item.id + (item.read ? '1' : '0'); })
+      });
+      if (sig === renderedSig) return;
+      renderedSig = sig;
+
+      countBadge.textContent = payload.unread > 99 ? '99+' : String(payload.unread);
+      countBadge.classList.toggle('is-zero', payload.unread === 0);
+
+      if (!payload.items.length) {
+        showState('还没有收到消息。外部推送统一 POST 到 /api/notify。');
+        return;
+      }
+      stateNode.hidden = true;
+
+      const shape = mode();
+      listNode.hidden = shape !== 'list';
+      miniNode.hidden = shape !== 'mini';
+      badgeNode.hidden = shape !== 'badge';
+      tickerNode.hidden = shape !== 'ticker';
+
+      if (shape === 'ticker') {
+        fillTicker();
+        return;
+      }
+
+      if (shape === 'badge') {
+        badgeNode.textContent = '';
+        const num = el('div', 'ni-badge-num' + (payload.unread ? '' : ' is-zero'), String(payload.unread));
+        badgeNode.appendChild(num);
+        badgeNode.appendChild(el('div', 'ni-badge-cap', payload.unread ? '条未读消息' : '暂无未读'));
+        badgeNode.appendChild(el('div', 'ni-badge-cap', '共 ' + payload.total + ' 条 · 点击查看'));
+        badgeNode.onclick = function () { messageCenter.open(''); };
+        badgeNode.style.cursor = 'pointer';
+        return;
+      }
+
+      if (shape === 'mini') {
+        miniNode.textContent = '';
+        const latest = payload.items[0];
+        miniNode.appendChild(el('span', 'ni-count' + (payload.unread ? '' : ' is-zero'),
+          payload.unread > 99 ? '99+' : String(payload.unread)));
+        const title = el('span', 'ni-mini-title', latest.title || '(无标题)');
+        miniNode.appendChild(title);
+        const time = el('span', 'ni-mini-time', fmtFeedTime(latest.createdAt));
+        miniNode.appendChild(time);
+        miniNode.onclick = function () { messageCenter.open(''); };
+        miniNode.style.cursor = 'pointer';
+        return;
+      }
+
+      // 标准 / 大卡片：紧凑列表，未读高亮
+      const maxRows = tier === 'lg' ? 8 : 4;
+      listNode.textContent = '';
+      payload.items.slice(0, maxRows).forEach(function (item) {
+        const row = el('div', 'ni-item' + (item.read ? '' : ' is-unread'));
+        row.title = item.body || item.title || '';
+        const line = el('div', 'ni-line');
+        line.appendChild(el('span', 'ni-lvl' + (item.level !== 'info' ? ' is-' + item.level : ''), notifyLevelText(item.level)));
+        line.appendChild(el('span', 'ni-title', item.title || '(无标题)'));
+        line.appendChild(el('span', 'ni-time', fmtFeedTime(item.createdAt)));
+        row.appendChild(line);
+        if (item.body && tier !== 'sm') row.appendChild(el('div', 'ni-text', item.body));
+        row.addEventListener('click', function () {
+          if (!item.read) {
+            fetch('/api/notify/read', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ ids: [item.id] })
+            }).then(function () { notifyInboxChanged(); }).catch(function () {});
+          }
+          if (item.url && /^https?:\/\//i.test(item.url)) {
+            window.open(item.url, '_blank', 'noopener');
+          } else {
+            messageCenter.open(item.topic);
+          }
+        });
+        listNode.appendChild(row);
+      });
+      if (payload.total > maxRows) {
+        const more = el('button', 'fit-more', '+' + (payload.total - maxRows) + ' 条');
+        more.type = 'button';
+        more.addEventListener('click', function (event) {
+          event.stopPropagation();
+          messageCenter.open('');
+        });
+        listNode.appendChild(more);
+      }
+    }
+
+    async function load(force, silent) {
+      if (loading || !mounted) return 'skip';
+      loading = true;
+      try {
+        const next = await fetchNotifyList();
+        payload = next;
+        // 新消息浮窗：只在「非首屏 + 未在编辑 + 用户没关掉」时打扰
+        if (seenIds && cfg().alert !== false && !state.editing) {
+          const fresh = next.items.find(function (item) { return !seenIds.has(item.id); });
+          if (fresh && !fresh.read) notifyAlert.show(fresh);
+        }
+        seenIds = new Set(next.items.map(function (item) { return item.id; }));
+        render();
+        return true;
+      } catch (err) {
+        // 已有内容就静默保留，只在空卡时提示
+        if (!payload.items.length && silent !== true) {
+          showState('读取消息失败：' + (err && err.message ? err.message : '网络异常'));
+        }
+        return false;
+      } finally {
+        loading = false;
+      }
+    }
+
+    const onInboxChanged = function () {
+      load(false, true);
+    };
+    window.addEventListener('startpage:notify-changed', onInboxChanged);
+
+    showState('正在读取消息…');
+    load(false);
+
+    silentRefresh.register(widget.id, {
+      widget: current,
+      run: function () { return load(false, true); }
+    });
+
+    return {
+      el: root,
+      headAction: countBadge,
+      resize: function (nextTier) {
+        tier = nextTier || tier;
+        renderedSig = '';
+        if (payload.items.length) render();
+      },
+      update: function (next) {
+        current = next;
+        silentRefresh.refit(current);
+        renderedSig = '';
+        load(false, true);
+      },
+      destroy: function () {
+        mounted = false;
+        silentRefresh.unregister(widget.id);
+        window.removeEventListener('startpage:notify-changed', onInboxChanged);
+        root.textContent = '';
+      }
+    };
+  },
+  editor: function (widget, ctx) {
+    const wrap = el('div');
+    const cfg = widget.config;
+    wrap.appendChild(el('p', 'form-hint', '统一收件箱：Bark、ntfy 与任意 Webhook 都可以推到这里，服务端滚动保留最近 200 条。'));
+
+    const modeSelect = el('select', 'input');
+    [['auto', '自动（按卡片尺寸切换）'], ['list', '紧凑列表'], ['ticker', '跑马灯轮播'], ['badge', '纯摘要角标']]
+      .forEach(function (pair) {
+        const option = el('option', null, pair[1]);
+        option.value = pair[0];
+        modeSelect.appendChild(option);
+      });
+    modeSelect.value = ['list', 'ticker', 'badge'].indexOf(cfg.displayMode) !== -1 ? cfg.displayMode : 'auto';
+    modeSelect.addEventListener('change', function () {
+      if (modeSelect.value === 'auto') delete cfg.displayMode;
+      else cfg.displayMode = modeSelect.value;
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('显示模式', modeSelect,
+      '自动：微缩卡只留未读数与最新一条，矮卡用跑马灯，大卡用列表。'));
+
+    const alertInput = el('input');
+    alertInput.type = 'checkbox';
+    alertInput.checked = cfg.alert !== false;
+    alertInput.addEventListener('change', function () {
+      cfg.alert = alertInput.checked;
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('新消息浮窗提醒', alertInput, '收到新消息时在右上角滑入一条提示，几秒后自动收起。'));
+
+    const refreshInput = el('input', 'input');
+    refreshInput.type = 'number';
+    refreshInput.min = '0';
+    refreshInput.max = '86400';
+    refreshInput.step = '10';
+    refreshInput.value = String(Number.isFinite(Number(cfg.refreshSec)) ? Number(cfg.refreshSec) : 60);
+    refreshInput.addEventListener('input', function () {
+      const value = Number(refreshInput.value);
+      if (!Number.isFinite(value)) return;
+      cfg.refreshSec = Math.min(86400, Math.max(0, Math.round(value)));
+      silentRefresh.refit(widget);
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('自动刷新间隔（秒）', refreshInput, '默认 60 秒，0 表示关闭自动刷新。'));
+
+    wrap.appendChild(el('p', 'form-hint',
+      '外部推送示例：POST /api/notify/<频道>/<标题>/<正文>（Bark 风格）；'
+      + 'ntfy 走 POST /api/notify/<频道> 并把标题放 Title 头。配置了 global.notifyToken 时需带 ?token= 或 Authorization: Bearer。'));
+
+    return wrap;
+  }
+});
+
+/* ---------------------- system_monitor ---------------------------- */
+
+/** v23：字节数转人类可读（GB 为主，小值退 MB）。 */
+function sysFmtBytes(bytes) {
+  const num = Number(bytes);
+  if (!Number.isFinite(num) || num <= 0) return '--';
+  const gb = num / (1024 * 1024 * 1024);
+  if (gb >= 1) return (gb >= 100 ? Math.round(gb) : Math.round(gb * 10) / 10) + ' GB';
+  return Math.max(1, Math.round(num / (1024 * 1024))) + ' MB';
+}
+
+/** 秒数转「N 天 N 小时」/「N 小时 N 分」。 */
+function sysFmtUptime(sec) {
+  const total = Math.max(0, Math.round(Number(sec) || 0));
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  if (days > 0) return days + ' 天 ' + hours + ' 小时';
+  if (hours > 0) return hours + ' 小时 ' + mins + ' 分';
+  return mins + ' 分';
+}
+
+/** 百分比取整显示；无数据时给「--」。 */
+function sysPct(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '--';
+  return String(Math.round(num));
+}
+
+registerWidget('system_monitor', {
+  label: '主机状态',
+  description: '宿主机 CPU / 内存 / 磁盘与自建服务在线探针',
+  create: function (widget, ctx) {
+    const root = el('div', 'sy-root');
+    const stateNode = el('div', 'sy-state');
+    root.appendChild(stateNode);
+
+    let current = widget;
+    let mounted = true;
+    let loading = false;
+    let tier = 'md';
+    let payload = null;
+    let renderedSig = '';
+    let servicesOpen = false;
+
+    function cfg() {
+      return current.config || {};
+    }
+
+    function showState(text) {
+      stateNode.hidden = false;
+      stateNode.textContent = text;
+      // stateNode 是 root 的首个子节点，清空只需删掉它后面的兄弟节点
+      while (stateNode.nextSibling) root.removeChild(stateNode.nextSibling);
+    }
+
+    function host() {
+      return (payload && payload.host) || {};
+    }
+
+    function services() {
+      return payload && Array.isArray(payload.services) ? payload.services : [];
+    }
+
+    /** 在线统计：只统计已探测项，未配置服务时返回 null（不显示服务区块）。 */
+    function serviceStats() {
+      const list = services();
+      if (!list.length) return null;
+      const online = list.filter(function (s) { return s.online; }).length;
+      return { total: list.length, online: online, offline: list.length - online };
+    }
+
+    function barClass(percent) {
+      if (percent >= 90) return 'sy-bar is-danger';
+      if (percent >= 75) return 'sy-bar is-warn';
+      return 'sy-bar';
+    }
+
+    function makeTile(label, valueText, unit, subText, percent) {
+      const tile = el('div', 'sy-tile');
+      const top = el('div', 'sy-tile-top');
+      top.appendChild(el('span', 'sy-tile-label', label));
+      top.appendChild(el('span', 'sy-tile-num', valueText));
+      if (unit) top.appendChild(el('span', 'sy-tile-unit', unit));
+      tile.appendChild(top);
+      if (subText) tile.appendChild(el('div', 'sy-tile-sub', subText));
+      if (Number.isFinite(percent)) {
+        const bar = el('div', barClass(percent));
+        const fill = el('i');
+        fill.style.width = Math.max(0, Math.min(100, percent)) + '%';
+        bar.appendChild(fill);
+        tile.appendChild(bar);
+      }
+      return tile;
+    }
+
+    /** 2×2 指标瓷砖：CPU / 内存 / 磁盘 / 运行时长。 */
+    function buildTiles() {
+      const h = host();
+      const mem = h.memory || {};
+      const disk = h.disk || null;
+      const grid = el('div', 'sy-tiles');
+      grid.appendChild(makeTile('CPU', sysPct(h.cpuUsage), '%',
+        (h.cores || '--') + ' 核 · 负载 ' + (h.loadavg ? h.loadavg.one : '--'), Number(h.cpuUsage)));
+      grid.appendChild(makeTile('内存', sysPct(mem.usedPercent), '%',
+        sysFmtBytes(mem.used) + ' / ' + sysFmtBytes(mem.total), Number(mem.usedPercent)));
+      grid.appendChild(makeTile('磁盘', disk ? sysPct(disk.usedPercent) : '--', '%',
+        disk ? '可用 ' + sysFmtBytes(disk.free) : '不可用',
+        disk ? Number(disk.usedPercent) : NaN));
+      grid.appendChild(makeTile('运行', sysFmtUptime(h.uptimeSec), '', (h.platform || '--'), NaN));
+      return grid;
+    }
+
+    /** 服务胶囊：按高度能放几行决定显示多少，超出的收成 +N 徽章。 */
+    function buildServices(lg) {
+      const list = services();
+      if (!list.length) return null;
+      const box = el('div', 'sy-services');
+      // 每行约 30px：sm/md 按两行算，lg 给三行
+      const rows = lg ? 3 : 2;
+      const perRow = tier === 'sm' ? 2 : 3;
+      const cap = rows * perRow;
+      const show = servicesOpen ? list : list.slice(0, cap);
+      show.forEach(function (service) {
+        const pill = el('div', 'sy-svc');
+        pill.appendChild(el('span', 'sy-dot' + (service.online ? ' is-on' : ' is-off')));
+        pill.appendChild(el('span', 'sy-svc-name', service.name || service.url));
+        // 状态码与耗时只在 lg 显示；小档只留圆点与名字
+        if (lg) {
+          pill.appendChild(el('span', 'sy-svc-meta',
+            service.online ? (service.status + ' · ' + service.latencyMs + 'ms') : (service.error || '离线')));
+        }
+        pill.title = (service.name || '') + '\n' + service.url
+          + (service.online ? '\nHTTP ' + service.status + ' · ' + service.latencyMs + 'ms'
+            : '\n' + (service.error || '离线'));
+        box.appendChild(pill);
+      });
+      if (!servicesOpen && list.length > cap) {
+        const more = el('button', 'sy-more', '+' + (list.length - cap) + ' 项');
+        more.type = 'button';
+        more.addEventListener('click', function (event) {
+          event.stopPropagation();
+          servicesOpen = true;
+          renderedSig = '';
+          render();
+        });
+        box.appendChild(more);
+      }
+      return box;
+    }
+
+    /** lg 明细区：负载均值 + GB 容量 + 服务 URL/状态码/耗时。 */
+    function buildDetail() {
+      const h = host();
+      const mem = h.memory || {};
+      const disk = h.disk || null;
+      const loadavg = h.loadavg || {};
+      const grid = el('div', 'sy-detail');
+      const kv = function (key, value) {
+        const row = el('div', 'sy-kv');
+        row.appendChild(el('span', 'sy-kv-k', key));
+        row.appendChild(el('span', 'sy-kv-v', value));
+        grid.appendChild(row);
+      };
+      kv('负载均值', loadavg.one + ' / ' + loadavg.five + ' / ' + loadavg.fifteen
+        + '（单核 ' + loadavg.perCore + '）');
+      kv('内存明细', sysFmtBytes(mem.used) + ' 已用 · ' + sysFmtBytes(mem.total) + ' 总量');
+      if (disk) {
+        kv('磁盘明细', sysFmtBytes(disk.used) + ' 已用 · ' + sysFmtBytes(disk.free) + ' 可用');
+        kv('挂载点', disk.mount);
+      }
+      kv('运行时长', sysFmtUptime(h.uptimeSec) + ' · ' + (h.platform || '--') + ' ' + (h.release || ''));
+      const stats = serviceStats();
+      if (stats) kv('服务探针', stats.online + ' 在线 / ' + stats.total + ' 项');
+      return grid;
+    }
+
+    /** xs：CPU/内存百分比 + 服务圆点阵，零滚动条。 */
+    function buildMini() {
+      const h = host();
+      const mem = h.memory || {};
+      const box = el('div', 'sy-mini');
+
+      const cpuRow = el('div', 'sy-mini-row');
+      cpuRow.appendChild(el('span', 'sy-mini-k', 'CPU'));
+      cpuRow.appendChild(el('span', 'sy-mini-v', sysPct(h.cpuUsage) + '%'));
+      box.appendChild(cpuRow);
+
+      const memRow = el('div', 'sy-mini-row');
+      memRow.appendChild(el('span', 'sy-mini-k', 'MEM'));
+      memRow.appendChild(el('span', 'sy-mini-v', sysPct(mem.usedPercent) + '%'));
+      box.appendChild(memRow);
+
+      const list = services();
+      if (list.length) {
+        const dots = el('div', 'sy-mini-dots');
+        // 圆点阵按可用宽度铺满，装不下就整块隐藏，绝不出现滚动条
+        list.slice(0, 24).forEach(function (service) {
+          const dot = el('span', 'sy-dot' + (service.online ? ' is-on' : ' is-off'));
+          dot.title = (service.name || service.url) + (service.online ? ' 在线' : ' 离线');
+          dots.appendChild(dot);
+        });
+        box.appendChild(dots);
+      }
+      return box;
+    }
+
+    function render() {
+      if (!payload) return;
+      // 指纹：tier + 关键数值 + 服务状态，避免每次轮询无谓重建
+      const sig = JSON.stringify({
+        tier: tier,
+        open: servicesOpen,
+        cpu: host().cpuUsage,
+        mem: (host().memory || {}).usedPercent,
+        disk: (host().disk || {}).usedPercent,
+        up: host().uptimeSec,
+        svc: services().map(function (s) { return (s.online ? 1 : 0) + (s.status || 0); })
+      });
+      if (sig === renderedSig) return;
+      renderedSig = sig;
+
+      stateNode.hidden = true;
+      // stateNode 常驻首位，重建前只删它之后的兄弟节点（整段替换，不累积）
+      while (stateNode.nextSibling) root.removeChild(stateNode.nextSibling);
+
+      if (tier === 'xs') {
+        root.appendChild(buildMini());
+        return;
+      }
+      root.appendChild(buildTiles());
+      const svc = buildServices(tier === 'lg');
+      if (svc) root.appendChild(svc);
+      // md 有富余高度时才显示明细；lg 必定显示
+      if (tier === 'lg') root.appendChild(buildDetail());
+    }
+
+    async function load(force, silent) {
+      if (loading || !mounted) return 'skip';
+      loading = true;
+      try {
+        const response = await fetch('/api/system-monitor', { cache: 'no-store' });
+        const data = await response.json();
+        if (!response.ok || !data || data.ok === false) {
+          throw new Error((data && data.error) || ('HTTP ' + response.status));
+        }
+        payload = data;
+        render();
+        return true;
+      } catch (err) {
+        // 已有数据就保留旧值静默降级，避免轮询抖动把卡片闪空
+        if (!payload && silent !== true) {
+          showState('读取主机状态失败：' + (err && err.message ? err.message : '网络异常'));
+        }
+        return false;
+      } finally {
+        loading = false;
+      }
+    }
+
+    showState('正在读取主机状态…');
+    load(false);
+
+    silentRefresh.register(widget.id, {
+      widget: current,
+      run: function () { return load(false, true); }
+    });
+
+    // 手动刷新按钮：与其它卡片一致挂在卡片头部
+    const refreshBtn = el('button', 'mini-btn head-action', '刷新');
+    refreshBtn.type = 'button';
+    refreshBtn.title = '立即采集一次主机状态';
+    refreshBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      refreshBtn.disabled = true;
+      load(true).then(function () {
+        refreshBtn.disabled = false;
+      });
+    });
+
+    return {
+      el: root,
+      headAction: refreshBtn,
+      resize: function (nextTier) {
+        tier = nextTier || tier;
+        servicesOpen = false;
+        renderedSig = '';
+        if (payload) render();
+      },
+      update: function (next) {
+        current = next;
+        silentRefresh.refit(current);
+        renderedSig = '';
+        if (payload) render();
+      },
+      destroy: function () {
+        mounted = false;
+        silentRefresh.unregister(widget.id);
+        root.textContent = '';
+      }
+    };
+  },
+  editor: function (widget, ctx) {
+    const wrap = el('div');
+    const cfg = widget.config;
+    wrap.appendChild(el('p', 'form-hint',
+      '只读采集宿主机 CPU / 内存 / 磁盘 / 运行时长；服务探针需要在下表显式登记地址（内网监控地址也填这里）。'));
+
+    // 服务列表：每行 名称 + URL，直接编辑 config.services
+    if (!Array.isArray(cfg.services)) cfg.services = [];
+    const listBox = el('div', 'form-row');
+    listBox.style.flexDirection = 'column';
+    listBox.style.alignItems = 'stretch';
+    listBox.appendChild(el('span', 'form-label', '服务探针'));
+
+    const rowsBox = el('div');
+    rowsBox.style.display = 'flex';
+    rowsBox.style.flexDirection = 'column';
+    rowsBox.style.gap = '6px';
+    listBox.appendChild(rowsBox);
+
+    function addRow(service) {
+      const row = el('div');
+      row.style.display = 'flex';
+      row.style.gap = '6px';
+      row.style.alignItems = 'center';
+
+      const nameInput = el('input', 'input');
+      nameInput.type = 'text';
+      nameInput.placeholder = '名称';
+      nameInput.style.flex = '0 0 34%';
+      nameInput.value = service && service.name ? service.name : '';
+
+      const urlInput = el('input', 'input');
+      urlInput.type = 'text';
+      urlInput.placeholder = 'http://主机:端口/健康检查';
+      urlInput.style.flex = '1';
+      urlInput.value = service && service.url ? service.url : '';
+
+      const delBtn = el('button', 'btn btn-sm', '删除');
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', function () {
+        row.remove();
+        syncServices();
+      });
+
+      function syncServices() {
+        const next = [];
+        Array.prototype.forEach.call(rowsBox.children, function (item) {
+          const inputs = item.querySelectorAll('input');
+          const url = inputs[1] ? inputs[1].value.trim() : '';
+          if (!url) return;
+          next.push({ name: (inputs[0] ? inputs[0].value.trim() : '') || url, url: url });
+        });
+        cfg.services = next;
+        ctx.notifyChange();
+      }
+
+      nameInput.addEventListener('input', syncServices);
+      urlInput.addEventListener('input', syncServices);
+
+      row.appendChild(nameInput);
+      row.appendChild(urlInput);
+      row.appendChild(delBtn);
+      rowsBox.appendChild(row);
+    }
+
+    cfg.services.forEach(addRow);
+
+    const addBtn = el('button', 'btn btn-sm', '添加服务');
+    addBtn.type = 'button';
+    addBtn.addEventListener('click', function () {
+      addRow(null);
+    });
+    listBox.appendChild(addBtn);
+    listBox.appendChild(el('p', 'form-hint', '留空的 URL 会被忽略；只接受 http(s) 地址，最多 24 项。'));
+    wrap.appendChild(listBox);
+
+    const refreshInput = el('input', 'input');
+    refreshInput.type = 'number';
+    refreshInput.min = '5';
+    refreshInput.max = '3600';
+    refreshInput.step = '5';
+    refreshInput.value = String(Number.isFinite(Number(cfg.refreshSec)) ? Number(cfg.refreshSec) : 30);
+    refreshInput.addEventListener('input', function () {
+      const value = Number(refreshInput.value);
+      if (!Number.isFinite(value)) return;
+      cfg.refreshSec = Math.min(3600, Math.max(5, Math.round(value)));
+      silentRefresh.refit(widget);
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField('采集间隔（秒）', refreshInput, '默认 30 秒；服务端另有 5 秒缓存兜底。'));
+
+    return wrap;
+  }
+});
+
 /* ================================================================== */
 /* 4. 外观：主题、标题、背景                                            */
 /* ================================================================== */
@@ -12244,6 +14453,77 @@ function renderGlobalExtra() {
   if (!container) return;
   container.textContent = '';
   container.appendChild(buildBiliGlobalFields());
+  // v22：万能请求的信任主机 / 占位符密钥
+  container.appendChild(buildProxyGlobalFields());
+}
+
+/**
+ * v22：万能请求（universal_http）的全局设置。
+ *   - trustedLocalHosts：显式登记的内网目标主机（默认空 = 继续拦截全部内网地址）；
+ *   - secrets：{{KEY}} 占位符的真实值，只下发掩码，原样回传即「不修改」。
+ */
+function buildProxyGlobalFields() {
+  const wrap = el('div', 'proxy-global');
+  const global = state.config.global;
+  if (!Array.isArray(global.trustedLocalHosts)) global.trustedLocalHosts = [];
+  if (!global.secrets || typeof global.secrets !== 'object' || Array.isArray(global.secrets)) global.secrets = {};
+
+  // ---- 信任主机（每行一个 host:port）----
+  const hostsArea = el('textarea', 'input');
+  hostsArea.rows = 3;
+  hostsArea.spellcheck = false;
+  hostsArea.placeholder = '192.168.1.10:8123\n另外还可以只写主机名，放行该主机任意端口'
+  hostsArea.value = global.trustedLocalHosts.join('\n');
+  hostsArea.addEventListener('input', function () {
+    global.trustedLocalHosts = hostsArea.value
+      .split('\n')
+      .map(function (line) { return line.trim().toLowerCase(); })
+      .filter(function (line) { return line && /^[a-z0-9.:[\]_-]+$/.test(line); });
+    scheduleSave();
+  });
+  wrap.appendChild(formField('信任主机（每行一个）', hostsArea,
+    '默认拦截全部内网 / 回环地址，防止万能请求被当成内网探测器。只在这里登记的 host:port 才会放行，例如 192.168.10.50:8123。'));
+
+  // ---- 密钥表：KEY = 值 ----
+  const secretsArea = el('textarea', 'input');
+  secretsArea.rows = 3;
+  secretsArea.spellcheck = false;
+  secretsArea.autocomplete = 'off';
+  secretsArea.placeholder = 'HA_TOKEN = 真实令牌\nWEATHER_KEY = 真实 Key';
+  secretsArea.value = Object.keys(global.secrets)
+    .map(function (key) { return key + ' = ' + (global.secrets[key] || ''); })
+    .join('\n');
+  const secretHint = el('p', 'cookie-state is-ok');
+  function paintSecretHint() {
+    const keys = Object.keys(global.secrets);
+    const masked = keys.filter(function (key) { return isMaskedCookie(global.secrets[key]); });
+    secretHint.className = 'cookie-state ' + (keys.length ? 'is-ok' : 'is-warn');
+    secretHint.textContent = keys.length
+      ? '已配置 ' + keys.length + ' 个密钥' + (masked.length ? '（' + masked.length + ' 个掩码显示，保持不动即不修改）' : '')
+      : '未配置密钥；下方可留空';
+  }
+  secretsArea.addEventListener('input', function () {
+    const next = {};
+    secretsArea.value.split('\n').forEach(function (line) {
+      const at = line.indexOf('=');
+      if (at <= 0) return;
+      const key = line.slice(0, at).trim();
+      const value = line.slice(at + 1).trim();
+      if (!/^[A-Za-z0-9_]{1,64}$/.test(key)) return;
+      // 掩码值原样保留，服务端会换回磁盘真实值
+      next[key] = value;
+    });
+    global.secrets = next;
+    paintSecretHint();
+    scheduleSave();
+  });
+  const secretRow = formField('占位符密钥（KEY = 值）', secretsArea,
+    '在万能请求的 URL / 请求头 / 请求体里写 {{HA_TOKEN}}，由后端在发请求前替换成真实值。前端永远看不到真实密钥，接口只回传掩码。');
+  secretRow.appendChild(secretHint);
+  paintSecretHint();
+  wrap.appendChild(secretRow);
+
+  return wrap;
 }
 
 /**
@@ -13443,7 +15723,9 @@ const WIDGET_CATEGORY_OF = {
   custom_embed: 'content',
   quick_links: 'tools',
   todo_memo: 'tools',
-  universal_http: 'tools'
+  universal_http: 'tools',
+  // v23：主机状态归入效率工具
+  system_monitor: 'tools'
 };
 
 /** 宽度/高度候选：v5 改为预设磁吸档位，覆盖常见排版。 */
