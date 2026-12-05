@@ -6,7 +6,7 @@
 
 ## 1. 项目定位与技术栈红线
 
-- **形态**：私有化自托管起始页 / 信息聚合看板。生产跑在 HP T628（Debian，`192.168.10.50`）的 Docker 容器内，端口 **8090**。
+- **形态**：私有化自托管起始页 / 信息聚合看板。生产跑在一台 Debian 小主机的 Docker 容器内（`<prod-host>`），端口 **8090**。
 - **架构**：纯原生 Node.js 后端（`server.js` 只 require `node:http|fs|fs/promises|path|zlib|crypto`）+ 单个原生 HTML 单页（`static/index.html`，CSS/JS 全内联）。
 - **红线（违反即不予合入）**：
   1. **禁止 npm 依赖**（`package.json` 无 `dependencies`，`node_modules/` 已被 `.gitignore` + `.dockerignore` 排除）；**禁止前端构建工具**（无 webpack/vite/tsc/postcss，改完即生效）；**禁止外部 CDN**（无外链字体/JS，图标只用 emoji、站点 favicon 或 `/api/favicon` 代理）。
@@ -231,22 +231,23 @@ nohup node server.js > /tmp/server-8090.log 2>&1 &          # 重启
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/
 ```
 
-**同步到 HP T628（`hpt628` = `192.168.10.50`，目录 `/opt/1panel/apps/personal-startpage/`）**
+**同步到生产小主机（下文统一用 shell 变量 `PROD_HOST` 表示，目录固定 `/opt/1panel/apps/personal-startpage/`）**
 ```bash
+PROD_HOST="<user>@<prod-host>"     # 例：root@10.0.0.10，按实际填写
 cd "<repo>"
 # 1) 打包：严格排除 data/、.git/、node_modules/、日志与坏文件
 tar czf "$TMPDIR/ps.tar.gz" --exclude=./data --exclude=./.git --exclude=./node_modules \
   --exclude='*.log' --exclude='*.broken-*' .
-scp -o BatchMode=yes "$TMPDIR/ps.tar.gz" hpt628:/tmp/ps.tar.gz
+scp -o BatchMode=yes "$TMPDIR/ps.tar.gz" "$PROD_HOST":/tmp/ps.tar.gz
 # 2) 解压覆盖并核对 data/ 指纹未变（前后两次必须一致，否则立即停止回滚）
-ssh -o BatchMode=yes hpt628 "cd /opt/1panel/apps/personal-startpage && \
+ssh -o BatchMode=yes "$PROD_HOST" "cd /opt/1panel/apps/personal-startpage && \
   md5sum data/config.json data/bookmarks.json && tar -xzf /tmp/ps.tar.gz -C . && \
   md5sum data/config.json data/bookmarks.json"
 # 3) 重建容器（static/ 与 server.js 在镜像内，改前端也必须 --build）
-ssh -o BatchMode=yes hpt628 "cd /opt/1panel/apps/personal-startpage && docker compose up -d --build"
+ssh -o BatchMode=yes "$PROD_HOST" "cd /opt/1panel/apps/personal-startpage && docker compose up -d --build"
 # 4) 验收
-curl -s -o /dev/null -w "%{http_code}\n" http://192.168.10.50:8090/
-ssh -o BatchMode=yes hpt628 "docker ps --filter name=personal-startpage --format '{{.Status}}'"
+curl -s -o /dev/null -w "%{http_code}\n" "$PROD_URL"   # 例：PROD_URL="http://10.0.0.10:8090/"
+ssh -o BatchMode=yes "$PROD_HOST" "docker ps --filter name=personal-startpage --format '{{.Status}}'"
 ```
 小主机**没有 rsync**，只能 `tar | ssh` 或 `scp`；容器只挂载 `data/`。
 

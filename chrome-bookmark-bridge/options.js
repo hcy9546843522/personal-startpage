@@ -15,9 +15,9 @@ const STORE_CANDIDATES = 'startpageCandidates';
 /** newtab.js 在真正加载成功时写入的地址，作为「填入当前地址」的来源 */
 const STORE_LAST_GOOD = 'startpageLastGood';
 
-/** 内置默认候选：内网小主机优先，其次本机回环。 */
+/** 内置默认候选：局域网小主机优先，其次本机回环（真实地址不入公开仓库，装好后在设置页填）。 */
 const DEFAULT_CANDIDATES = [
-  'http://192.168.10.50:8090/',
+  'http://startpage.local:8090/',
   'http://127.0.0.1:8090/',
   'http://localhost:8090/'
 ];

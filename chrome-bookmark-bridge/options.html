@@ -128,7 +128,7 @@
     <p class="hint">留空表示自动探测（按下方「备用地址」顺序逐个尝试）。填了就优先使用这个地址。</p>
     <div class="field">
       <label for="addr">主地址</label>
-      <input type="text" id="addr" spellcheck="false" autocomplete="off" placeholder="http://192.168.10.50:8090/">
+      <input type="text" id="addr" spellcheck="false" autocomplete="off" placeholder="http://startpage.local:8090/">
     </div>
     <div class="row" style="margin-top:10px">
       <button type="button" class="link" id="btnFillCurrent">填入当前正在使用的地址</button>
@@ -137,10 +137,10 @@
 
   <section>
     <h2>备用地址</h2>
-    <p class="hint">一行一个，自动探测按从上到下的顺序串行尝试。留空则使用内置默认：<code>192.168.10.50</code> → <code>127.0.0.1</code> → <code>localhost</code>（端口 8090）。</p>
+    <p class="hint">一行一个，自动探测按从上到下的顺序串行尝试。留空则使用内置默认：<code>startpage.local</code> → <code>127.0.0.1</code> → <code>localhost</code>（端口 8090）。</p>
     <div class="field">
       <label for="candidates">候选地址列表</label>
-      <textarea id="candidates" spellcheck="false" placeholder="http://192.168.10.50:8090/&#10;http://127.0.0.1:8090/"></textarea>
+      <textarea id="candidates" spellcheck="false" placeholder="http://startpage.local:8090/&#10;http://127.0.0.1:8090/"></textarea>
     </div>
     <div class="row" style="margin-top:10px">
       <button type="button" class="link" id="btnResetCandidates">恢复内置默认</button>
