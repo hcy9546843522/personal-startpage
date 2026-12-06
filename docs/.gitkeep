@@ -1,0 +1,5 @@
+占位文件：保持 docs/ 目录存在于仓库中。
+
+把界面截图保存为 docs/preview.png（README 顶部预览图使用此路径），
+把赞赏码保存为 docs/donate.png（README 赞赏折叠区使用此路径），
+随后可以删除本 .gitkeep。

@@ -7580,7 +7580,7 @@ registerWidget('bilibili_live', {
 
 /**
  * v24：把文本写进剪贴板。
- * 生产环境是 http://192.168.x.x 这种非安全上下文，navigator.clipboard 不可用，
+ * 生产环境是 http://192.0.2.x 这种非安全上下文，navigator.clipboard 不可用，
  * 因此必须保留 execCommand 兜底，否则「点条目复制」在线上会静默失效。
  */
 function copyTextToClipboard(text) {
@@ -8063,7 +8063,7 @@ registerWidget('custom_embed', {
     const urlInput = el('input', 'input');
     urlInput.type = 'text';
     urlInput.value = cfg.iframeUrl;
-    urlInput.placeholder = 'http://192.168.1.10:7788';
+    urlInput.placeholder = 'http://192.0.2.10:7788';
     urlInput.addEventListener('input', function () {
       cfg.iframeUrl = urlInput.value.trim();
       ctx.notifyChange();
@@ -8102,7 +8102,7 @@ registerWidget('custom_embed', {
     const apiInput = el('input', 'input');
     apiInput.type = 'text';
     apiInput.value = cfg.apiUrl;
-    apiInput.placeholder = 'http://192.168.1.10:8765/api/list';
+    apiInput.placeholder = 'http://192.0.2.10:8765/api/list';
     apiInput.addEventListener('input', function () {
       cfg.apiUrl = apiInput.value.trim();
       ctx.notifyChange();
@@ -10253,7 +10253,7 @@ registerWidget('universal_http', {
     urlInput.type = 'text';
     urlInput.maxLength = 2048;
     urlInput.value = typeof cfg.url === 'string' ? cfg.url : '';
-    urlInput.placeholder = 'http://192.168.1.10:8080/api/status';
+    urlInput.placeholder = 'http://192.0.2.10:8080/api/status';
     urlInput.addEventListener('input', function () {
       cfg.url = urlInput.value.trim();
       ctx.notifyChange();
@@ -10484,7 +10484,7 @@ registerWidget('universal_http', {
       urlInputEl.type = 'text';
       urlInputEl.maxLength = 2048;
       urlInputEl.value = item.url || '';
-      urlInputEl.placeholder = 'http://192.168.1.10:8080/api/restart';
+      urlInputEl.placeholder = 'http://192.0.2.10:8080/api/restart';
       urlInputEl.addEventListener('input', function () {
         item.url = urlInputEl.value.trim();
         urlNode.textContent = shortActionUrl(item.url);
@@ -16353,7 +16353,7 @@ function buildProxyGlobalFields() {
   const hostsArea = el('textarea', 'input');
   hostsArea.rows = 3;
   hostsArea.spellcheck = false;
-  hostsArea.placeholder = '192.168.1.10:8123\n另外还可以只写主机名，放行该主机任意端口'
+  hostsArea.placeholder = '192.0.2.10:8123\n另外还可以只写主机名，放行该主机任意端口'
   hostsArea.value = global.trustedLocalHosts.join('\n');
   hostsArea.addEventListener('input', function () {
     global.trustedLocalHosts = hostsArea.value
@@ -16363,7 +16363,7 @@ function buildProxyGlobalFields() {
     scheduleSave();
   });
   wrap.appendChild(formField('信任主机（每行一个）', hostsArea,
-    '默认拦截全部内网 / 回环地址，防止万能请求被当成内网探测器。只在这里登记的 host:port 才会放行，例如 192.168.1.10:8123。'));
+    '默认拦截全部内网 / 回环地址，防止万能请求被当成内网探测器。只在这里登记的 host:port 才会放行，例如 192.0.2.10:8123。'));
 
   // ---- 密钥表：KEY = 值 ----
   const secretsArea = el('textarea', 'input');
@@ -17661,7 +17661,7 @@ function buildTrustedHostsSection() {
   hostsArea.rows = 3;
   hostsArea.spellcheck = false;
   hostsArea.autocomplete = 'off';
-  hostsArea.placeholder = '192.168.1.10:8123\n10.0.0.5:3000, ha.local:8123';
+  hostsArea.placeholder = '192.0.2.10:8123\n192.0.2.5:3000, ha.local:8123';
   hostsArea.value = global.trustedLocalHosts.join('\n');
   hostsArea.addEventListener('input', function () {
     const seen = [];
@@ -17677,7 +17677,7 @@ function buildTrustedHostsSection() {
   });
 
   wrap.appendChild(formField('受信任内网主机（每行一个，或逗号分隔）', hostsArea,
-    '留空 = 继续拦截全部内网 / 回环地址。只放行这里登记过的 host:port（例：192.168.1.10:8123）；只写主机名则放行该主机的任意端口。'));
+    '留空 = 继续拦截全部内网 / 回环地址。只放行这里登记过的 host:port（例：192.0.2.10:8123）；只写主机名则放行该主机的任意端口。'));
   return wrap;
 }
 

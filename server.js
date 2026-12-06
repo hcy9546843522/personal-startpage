@@ -124,20 +124,120 @@ const DEFAULT_CONFIG = {
       config: {}
     },
     {
+      id: 'w_quick_links',
+      type: 'quick_links',
+      title: '快捷导航',
+      x: 1,
+      y: 4,
+      w: 10,
+      h: 10,
+      colSpan: 1,
+      config: {
+        items: [
+          { id: 'lnk_github', kind: 'link', name: 'GitHub', url: 'https://github.com', icon: '', bgColor: '' },
+          { id: 'lnk_wiki', kind: 'link', name: '维基百科', url: 'https://zh.wikipedia.org', icon: '', bgColor: '' },
+          { id: 'lnk_hn', kind: 'link', name: 'Hacker News', url: 'https://news.ycombinator.com', icon: '', bgColor: '' },
+          { id: 'lnk_bilibili', kind: 'link', name: '哔哩哔哩', url: 'https://www.bilibili.com', icon: '', bgColor: '' },
+          { id: 'lnk_sspai', kind: 'link', name: '少数派', url: 'https://sspai.com', icon: '', bgColor: '' },
+          { id: 'lnk_zhihu', kind: 'link', name: '知乎', url: 'https://www.zhihu.com', icon: '', bgColor: '' }
+        ]
+      }
+    },
+    {
+      id: 'w_weather',
+      type: 'weather',
+      title: '天气',
+      x: 1,
+      y: 14,
+      w: 5,
+      h: 10,
+      colSpan: 1,
+      // 演示城市：Open-Meteo 免 Key，开箱即可出图；改成自己所在城市即可
+      config: { city: '北京', refreshSec: 1200 }
+    },
+    {
+      id: 'w_todo',
+      type: 'todo_memo',
+      title: '待办与便签',
+      x: 6,
+      y: 14,
+      w: 5,
+      h: 10,
+      colSpan: 1,
+      config: { items: [], memo: '' }
+    },
+    {
       id: 'w_countdown',
       type: 'countdown',
       title: '倒计时',
-      x: 13,
-      y: 9,
-      w: 12,
-      h: 18,
+      x: 11,
+      y: 16,
+      w: 7,
+      h: 4,
       colSpan: 1,
       config: {
+        displayMode: 'compact',
         events: [
-          { id: 'evt_new_year', name: '元旦', target: '2027-01-01T00:00' },
-          { id: 'evt_spring', name: '春节', target: '2027-02-06T00:00' }
+          { id: 'evt_new_year', name: '元旦', target: '2027-01-01T00:00', direction: 'down' },
+          { id: 'evt_spring', name: '春节', target: '2027-02-06T00:00', direction: 'down' }
         ]
       }
+    },
+    {
+      id: 'w_world_clock',
+      type: 'world_clock',
+      title: '世界时钟',
+      x: 11,
+      y: 20,
+      w: 7,
+      h: 4,
+      colSpan: 1,
+      config: {
+        cities: [
+          { name: '北京', tz: 'Asia/Shanghai' },
+          { name: '东京', tz: 'Asia/Tokyo' },
+          { name: '纽约', tz: 'America/New_York' },
+          { name: '伦敦', tz: 'Europe/London' }
+        ]
+      }
+    },
+    {
+      id: 'w_universal',
+      type: 'universal_http',
+      title: '万能请求演示',
+      x: 18,
+      y: 4,
+      w: 7,
+      h: 10,
+      colSpan: 1,
+      // 公开只读演示接口（JSONPlaceholder），无需任何 Key；
+      // 换成自己的服务地址 + global.trustedLocalHosts 即可接管内网设备
+      config: {
+        mode: 'data',
+        url: 'https://jsonplaceholder.typicode.com/posts?_limit=5',
+        method: 'GET',
+        headersText: '',
+        bodyText: '',
+        arrayPath: '',
+        display: 'list',
+        titleField: 'title',
+        valueField: 'id',
+        labelField: '',
+        linkField: '',
+        pollSec: 0,
+        actions: []
+      }
+    },
+    {
+      id: 'w_rss',
+      type: 'rss_feed',
+      title: 'RSS 订阅',
+      x: 18,
+      y: 14,
+      w: 7,
+      h: 10,
+      colSpan: 1,
+      config: { url: 'https://sspai.com/feed', limit: 8, refreshSec: 900 }
     }
   ]
 };

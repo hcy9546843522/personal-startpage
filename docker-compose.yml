@@ -1,13 +1,27 @@
+# personal-startpage 标准部署示例
+#
+# 最快用法（无需 clone 仓库，只要有 Docker）：
+#   1. 把这个文件保存到任意目录，文件名保持 docker-compose.yml
+#   2. 同一目录执行：docker compose up -d
+#   3. 浏览器打开 http://<宿主机IP>:8090
+#
+# 首次使用想改代码并本地构建：把下面 image 一行注释掉，打开 build 一行，
+# 然后在仓库根目录执行 docker compose up -d --build 。
 services:
   personal-startpage:
-    build: .
-    image: personal-startpage:latest
+    # 直接用 GitHub Actions 自动构建好的多架构镜像（amd64 / arm64），免本地构建。
+    # 若拉取失败（例如镜像仓库包被设为 private），见 README「Docker 部署」一节的说明。
+    image: ghcr.io/hcy9546843522/personal-startpage:latest
+    # build: .
     container_name: personal-startpage
     ports:
       - "8090:8090"
     environment:
       TZ: Asia/Shanghai
       PORT: "8090"
+      # HOST 默认 0.0.0.0；只想本机访问可改成 127.0.0.1（ports 映射仍需保留）
+      HOST: "0.0.0.0"
     volumes:
+      # 配置、书签、消息、图标缓存全部落在这里，容器重建不丢数据
       - ./data:/app/data
     restart: unless-stopped

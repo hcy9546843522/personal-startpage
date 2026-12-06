@@ -1,0 +1,12 @@
+# 赞助入口配置
+#
+# GitHub 会在仓库页右侧自动渲染一个 "Sponsor" 按钮，读取的就是本文件。
+# 下面 custom 里的链接是占位符 —— 请替换成你自己的赞助页地址（爱发电 / 微信赞赏码落地页 / 其它）。
+# 不想要赞助入口时，删掉 custom 这一行（或整个文件）即可，不影响仓库其它功能。
+custom: ["https://afdian.com/a/your_id"]
+
+# 其它可选渠道（取消注释并填你自己的 ID 即可生效）：
+# github: [your_github_username]
+# ko_fi: your_ko_fi_name
+# patreon: your_patreon_name
+# open_collective: your_collective_name
