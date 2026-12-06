@@ -60,6 +60,10 @@
 1636–1936 外部请求：B 站直播代理：BILI_FEED_URL 1640、BILI_UA 1642、UPSTREAM_TIMEOUT_MS 1644、
           PROXY_MAX_BYTES 1645、normalizeBiliLiveTime 1693（真实开播时间解析）、normalizeBiliLiveItem 1707、
           extractBiliLiveList 1737、fetchBiliLive 1751、handleBiliLive 1806、handleBiliAvatar 1863
+          **能力边界（写文档/加功能前必读）**：`bilibili_live` 只走「关注列表」单入口 ——
+          一次 `FeedList` 请求返回全部在播主播，**没有手填多个房间号的配置项，也没有逐房间轮询**；
+          每个主播条目自带 `https://live.bilibili.com/<roomid>` 直达链接。要支持手填房间号必须新增
+          接口与 config 字段（另起组件或新 handler），不得在文档里先写「填房间号」。
 1937–2375 网站图标：内存+磁盘双层缓存（TTL 7 天）、isPrivateHost 2139、faviconResolve 2235、
           faviconFor 2279、handleFavicon 2334
 2376–2975 天气与通用穿墙代理：WEATHER_TTL_MS 2380、WEATHER_PAST_DAYS 2385（v25，7）、
