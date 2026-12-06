@@ -314,6 +314,9 @@ curl "http://127.0.0.1:8090/api/wallpaper/random?api=<自定义壁纸API>"
 - 不传 `api` 时取 Bing 每日壁纸池，10 分钟内复用同一批（随机取其一）。
 - `api` 可返回 JSON（自动挑出图片地址字段）或直接 302 到图片。
 - 上游不可用时兜底返回 picsum 随机图。
+- 前端加载与「随机换一张」都会给 http(s) 直链自动挂 `_t=<时间戳>`（已有 `?` 用 `&`，已有 `_t=` 就地替换），
+  强制绕开浏览器强缓存——`uapis.cn` / `picsum.photos` 这类直接回图片流的地址每次点击都能拉到新图。
+  配置里持久化的始终是**不带时间戳的原始地址**。
 
 ### GET /api/wallpaper/image
 
@@ -404,7 +407,7 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 | `custom_embed` | `mode`（`iframe` / `json`）、`iframeUrl`、`height`（120~2000）、`useEmbedProxy`、`apiUrl`、`arrayPath`、`titleField`、`subtitleField`、`linkField`、`refreshSec`（15~3600） |
 | `rss_feed` | `url`、`limit`（1~50）、`refreshSec`（默认 900，0 = 关闭） |
 | `world_clock` | `cities[]`：`name` / `tz`（IANA 时区） |
-| `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]` |
+| `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]`。**交互输入变量（v27，无需额外配置）**：`url` / `headers` / `body` 里可写 `{{input}}`、`{{input:输入小时数}}`、`{{input * 3600}}`、`{{input + 1}}`，点击按钮时先弹内联输入条，代入后按四则运算（仅 `+ - * /` 与括号，非 eval）再发请求 |
 | `quick_links` | `items[]`（最多 60 个）：`id` / `kind`（`link` / `folder`）/ `name`（最长 40）/ `url` / `icon` / `bgColor` / `children[]`（每个文件夹最多 60 个） |
 | `todo_memo` | `items[]`（最多 200 条）：`id` / `text`（最长 200）/ `done` / `createdAt`；`memo`（最长 4000） |
 | `weather` | `city`（最长 40）、`refreshSec`（默认 1200，0 = 关闭）。**温度趋势折线（v26）**：`trendShow`（布尔，默认 `true`）、`trendPastDays`（0~7，默认 3）、`trendFutureDays`（0~7，默认 3），支持「前 3 后 7」任意非对称；旧字段 `trendRange`（0 关闭 / 3 / 7 / 15）仍兼容 —— 旧值 0 映射为关闭，3/7/15 映射为两侧各 1/3/7 天，一旦出现任一 v26 字段即失效 |
