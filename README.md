@@ -407,7 +407,7 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 | `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]` |
 | `quick_links` | `items[]`（最多 60 个）：`id` / `kind`（`link` / `folder`）/ `name`（最长 40）/ `url` / `icon` / `bgColor` / `children[]`（每个文件夹最多 60 个） |
 | `todo_memo` | `items[]`（最多 200 条）：`id` / `text`（最长 200）/ `done` / `createdAt`；`memo`（最长 4000） |
-| `weather` | `city`（最长 40）、`refreshSec`（默认 1200，0 = 关闭） |
+| `weather` | `city`（最长 40）、`refreshSec`（默认 1200，0 = 关闭）。**温度趋势折线（v26）**：`trendShow`（布尔，默认 `true`）、`trendPastDays`（0~7，默认 3）、`trendFutureDays`（0~7，默认 3），支持「前 3 后 7」任意非对称；旧字段 `trendRange`（0 关闭 / 3 / 7 / 15）仍兼容 —— 旧值 0 映射为关闭，3/7/15 映射为两侧各 1/3/7 天，一旦出现任一 v26 字段即失效 |
 
 所有组件都支持可选的 `contentScale`（`0.8 ~ 1.5`），与全局缩放相乘生效，缺省按 1.0。
 
@@ -488,7 +488,7 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.168.1.100:8090"   # 内�
 | `search` | 基础信息 | 引擎标签切换、`{q}` 占位符跳转、`快捷键 + 空格`切换、自定义提示文案；跟随全局「默认搜索引擎」 |
 | `calendar` | 基础信息 | 实时数字时钟 + 星期、当月月历、今日高亮、前后翻月、回到今天；点日期可加日程（带完成勾选），单日最多 50 条 |
 | `countdown` | 基础信息 | 多事件倒计时，天 / 时 / 分 / 秒实时跳动，过期高亮为红色；`compact` / `grid` / `detailed` 三种显示模式 |
-| `weather` | 基础信息 | 单城市实况：温度、体感、湿度、风力风向、能见度、今日高低温与降水概率，附未来 3~4 天预报；矮卡片自动收起预报区 |
+| `weather` | 基础信息 | 单城市实况：温度、体感、湿度、风力风向、能见度、今日高低温与降水概率，附未来 3~4 天预报；矮卡片自动收起预报区。卡片够高时底部可选画「过去 – 今日 – 未来」最高温折线，过去 / 未来天数各自独立可调（0~7，可非对称如「前 3 后 7」），今日以高亮点和垂直参考线标出分界，点数多时自动降低标签密度 |
 | `bilibili_live` | 内容订阅 | 关注 UP 主在播列表：头像粉色呼吸灯 + `LIVE` 角标、昵称、直播间标题、分区；连续网格求解器按容器宽高与开播人数实时求解最优列数与行高，内部元素尺寸随行高连续缩放；已播时长仅在拿到可信 `live_time` 时显示 |
 | `rss_feed` | 内容订阅 | 填订阅地址与条数，服务端原生解析 RSS/Atom 并缓存 15 分钟；展示标题、来源、相对时间；高度不足折叠为「+N 篇」 |
 | `quick_links` | 效率工具 | 网站图标网格，支持文件夹收纳、编辑态原位拖拽排序、图标留空时自动抓取高清 favicon（失败降级为首字色块）；编辑态点开文件夹可就地增删改子网站、拖拽调整子网站顺序 |
