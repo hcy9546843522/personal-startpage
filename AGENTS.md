@@ -23,7 +23,11 @@
 | `server.js`（4926 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
 | `static/index.html`（19332 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单；v28：壁纸本地缓存优先 + 动态小数步进） |
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
-| `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`） |
+| `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`）；compose 默认拉 `ghcr.io/<owner>/personal-startpage:latest`，本地改代码才启用注释掉的 `build: .` |
+| `LICENSE` | MIT（2026），公开仓库门面必备 |
+| `docs/` | `REFERENCE.md`（README 的深度附录：全量 API / 配置字段 / 交互细节）+ README 用的 `preview.png` / `donate.png` 占位（未提供时仅 `.gitkeep`） |
+| `.github/FUNDING.yml` | 赞助按钮配置；`custom` 里的爱发电链接是**占位符**，发布前替换 |
+| `.github/workflows/docker-publish.yml` | push tag `v*` / 主分支自动构建 `linux/amd64,linux/arm64` 并推送 ghcr.io；主分支产物打 `edge` 标签，不覆盖 `latest` |
 | `chrome-bookmark-bridge/` | MV3 扩展：`manifest.json`（覆写新标签页 + 注入 content script）、`background.js`（`chrome.bookmarks` 监听→广播）、`content.js`（postMessage 桥）、`newtab.html`/`newtab.js`（iframe 承载起始页、按 `CANDIDATES` **串行**探测地址，见第 6 节第 6 条） |
 | `README.md` | 面向人的完整文档；与代码冲突时**以代码与本文件为准** |
 
@@ -34,7 +38,12 @@
           BOOKMARKS_FILE 37 / MESSAGES_FILE 41 / MESSAGES_MAX 42 / MESSAGE_BODY_MAX 43 /
           MESSAGE_TITLE_MAX 44 / MESSAGE_TOPIC_MAX 45）
 46–49     v23 探针常量：SYSTEM_MONITOR_TTL_MS 47（5 s 缓存）、SYSTEM_PROBE_TIMEOUT_MS 48、SYSTEM_PROBE_MAX 49
-58–165    CONFIG_VERSION=4（58）与 DEFAULT_CONFIG（61；含 global.messageTtlHours 75 默认 0 = 永不过期）
+58–165    CONFIG_VERSION=4（58）与 DEFAULT_CONFIG（61；含 global.messageTtlHours 75 默认 0 = 永不过期）。
+          首次启动的演示卡片（务必保持开箱可用、零 Key、不含私人信息）：
+          搜索 104 / 日历 116 / 快捷导航 127（GitHub、维基、HN、B 站、少数派、知乎）/
+          天气 147（城市「北京」，Open-Meteo 免 Key）/ 待办 159 / 倒计时 170 /
+          世界时钟 187（北京·东京·纽约·伦敦）/ 万能请求 205（JSONPlaceholder 公开只读）/
+          RSS 232（sspai.com/feed）。改默认布局要同步前端 RECOMMENDED_LAYOUT。
 166–236   日志与工具：pad2 170、log 179、isPlainObject 183、isHttpUrl 187、maskCookie 204、hasSessData 233
 237–303   命令行 parseArgs 258（默认 0.0.0.0:8090）
 304–1284  配置校验与规范化（改 schema 必看）：validateGlobal 308（含 notifyToken 341 / notifyForwardBarkUrl 349 /
