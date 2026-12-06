@@ -25,8 +25,8 @@
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
 | `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`）；compose 默认拉 `ghcr.io/<owner>/personal-startpage:latest`，本地改代码才启用注释掉的 `build: .` |
 | `LICENSE` | MIT（2026），公开仓库门面必备 |
-| `docs/` | `REFERENCE.md`（README 的深度附录：全量 API / 配置字段 / 交互细节）+ README 用的 `preview.png` / `donate.png` 占位（未提供时仅 `.gitkeep`） |
-| `.github/FUNDING.yml` | 赞助按钮配置；`custom` 里的爱发电链接是**占位符**，发布前替换 |
+| `docs/` | `REFERENCE.md`（README 的深度附录：全量 API / 配置字段 / 交互细节）+ `preview.png`（README 顶部预览图，2560×1439 深色玻璃拟态截图；`.gitkeep` 已删除，勿再增删占位） |
+| `.github/FUNDING.yml` | 赞助按钮配置：`custom: ["https://ifdian.net/a/balabalaxiaomoxian"]`（已定稿，README 赞赏区同步用 Shields 徽章按钮指向同一地址，不再引用 `docs/donate.png`） |
 | `.github/workflows/docker-publish.yml` | push tag `v*` / 主分支自动构建 `linux/amd64,linux/arm64` 并推送 ghcr.io；主分支产物打 `edge` 标签，不覆盖 `latest` |
 | `chrome-bookmark-bridge/` | MV3 扩展：`manifest.json`（覆写新标签页 + 注入 content script）、`background.js`（`chrome.bookmarks` 监听→广播）、`content.js`（postMessage 桥）、`newtab.html`/`newtab.js`（iframe 承载起始页、按 `CANDIDATES` **串行**探测地址，见第 6 节第 6 条） |
 | `README.md` | 面向人的完整文档；与代码冲突时**以代码与本文件为准** |
