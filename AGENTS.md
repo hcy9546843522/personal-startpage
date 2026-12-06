@@ -1,6 +1,6 @@
 # AGENTS.md — 后续 AI 维护交接
 
-接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 18276 行）。
+接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 19332 行）。
 
 ---
 
@@ -21,7 +21,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `server.js`（4926 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
-| `static/index.html`（19116 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单） |
+| `static/index.html`（19332 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单；v28：壁纸本地缓存优先 + 动态小数步进） |
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
 | `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`） |
 | `chrome-bookmark-bridge/` | MV3 扩展：`manifest.json`（覆写新标签页 + 注入 content script）、`background.js`（`chrome.bookmarks` 监听→广播）、`content.js`（postMessage 桥）、`newtab.html`/`newtab.js`（iframe 承载起始页、按 `CANDIDATES` **串行**探测地址，见第 6 节第 6 条） |
@@ -113,88 +113,97 @@
             零占位反馈 1628–1685（.uh-toast 1630 成功胶囊 / .uh-errbar 1653 底部错误浮层）、
             .uh-inputbar 1688–1740（{{input}} 贴底输入条）、动作按钮 5 列 1744–1752、动作摘要胶囊 1753–1815、
             AI 快捷配置抽屉 1816–1822**）、快捷链接原位拖拽 1853）、双栏书签浮层 2169、
-            截断角标 .fit-more 3028、双向容器查询 206（container-type: size 207）、
+            截断角标 .fit-more 3031、双向容器查询 206（container-type: size 207）、
             四档密度 xs 3217 / sm 3362 / md 3431 / lg 3442、v17 直播弹性模板 3539、
-            **v27 天气历史温度标签 .wx-trend-temp.is-past 2676**、v25 天气趋势图 .wx-trend 2665 / v26 非对称天数 2678、
+            **v27 天气历史温度标签 .wx-trend-temp.is-past 2677**、v25 天气趋势图 .wx-trend 2665 / v26 非对称天数 2680、
             **v27 单卡三段式弹窗 2758、高级设置抽屉 .adv-details 2767、全局设置标签页 .settings-tabs 2870**、
             notification_inbox 3665（未读行 .ni-item.is-unread 3688、快捷已读 .ni-ack 3696、新消息浮窗 .ni-alert 3827）、
             v23 宿主机与服务探针 3843
-3914–4091   内联脚本①：首屏快照零闪烁（readCache 3925、proxyUrl 3987、
-            **v27 首屏防缓存戳 window.__bootWallStamp 4019–4034**）
-4093–4283   body DOM：<main class="grid" id="grid"> 4134、添加组件模态框 #addModalScrim 4138、
-            全局与壁纸设置模态框 #settingsScrim 4174（#settingsBody 4184）、
-            单卡参数设置模态框 #widgetModalScrim 4193（#widgetModalBody 4203）、
-            书签浮层 #bmScrim 4212、设置抽屉 #drawer 4245、#toast 4283
-4285–19115  主脚本
-  4288–5312   常量与通用工具：el 4381、首屏快照 4447–4470（readBootEntry 4447、patchBootCache 4455）、
-              attachListFitter 4533（真双向高度自适应截断器）、v15 局部静默轮询调度器 4793–5060
-              （SILENT_REFRESH_DEFAULTS 4796、silentRefreshClamp 4815、门面 silentRefresh 4848）、fmtDateTime 5060、
-              前端 normalizeConfig 5153（与服务端同口径）
-  5314–5418   全局状态 state 5318、dom 5342
-  5419–5624   组件注册表 WIDGET_RENDERERS 5432、registerWidget 5435、widgetLabel 5444、defaultWidget 5449
-  5625–5836   search 5627（editor 5774）
-  5838–6223   countdown 5840（tick 5997、editor 6113；v19 正计时 direction:'up' 同段；
+3914–4123   内联脚本①：首屏快照零闪烁（readCache 3925、**v28 壁纸缓存 readWallCache 3967**、proxyUrl 4011、
+            **v28 缓存优先取戳 4047–4066（命中则复用 stamp，否则现生成一次）**、
+            **v27/v28 首屏防缓存戳 window.__bootWallStamp 4057 / __bootWallReused 4058**）
+4125–4315   body DOM：<main class="grid" id="grid"> 4166、添加组件模态框 #addModalScrim 4170、
+            全局与壁纸设置模态框 #settingsScrim 4206（#settingsBody 4216）、
+            单卡参数设置模态框 #widgetModalScrim 4225（#widgetModalBody 4235）、
+            书签浮层 #bmScrim 4244、设置抽屉 #drawer 4277、#toast 4315
+4317–19331  主脚本
+  4320–5370   常量与通用工具：el 4413、首屏快照 4420–4548（readBootEntry 4479、patchBootCache 4487）、
+              attachListFitter 4565（真双向高度自适应截断器）、v15 局部静默轮询调度器 4825–5091
+              （SILENT_REFRESH_DEFAULTS 4828、silentRefreshClamp 4847、门面 silentRefresh 4880）、
+              fmtDateTime 5092、clampNumber 5110、**v28 HTTP_STEP_NUMBER 5122 / roundFloat 5130（浮点精度清洗）**、
+              前端 normalizeConfig 5210（与服务端同口径）
+  5371–5475   全局状态 state 5375、dom 5399
+  5476–5681   组件注册表 WIDGET_RENDERERS 5489、registerWidget 5492、widgetLabel 5501、defaultWidget 5506
+  5682–5894   search 5684（editor 5831）
+  5895–6281   countdown 5897（tick 6054、editor 6170；v19 正计时 direction:'up' 同段；
               v24 渐进式披露：xs 只留单段核心数字、sm 给「天+小时」，md/lg 才是完整天/时/分/秒）
-  6225–6769   calendar 6227：closeCalendarPop 6350、renderMonthGrid 6597、renderMonth 6618、editor 6712
-  6770–7521   bilibili_live 6998：parseBiliTime 6795、v17 连续网格求解器 6860（solveLiveGrid 6930）、
-              applyLiveGrid 7091、refreshLayout 7128、showState 7173、renderList 7201、editor 7455、paintInfo 7459
-  7522–8146   custom_embed 7598：copyTextToClipboard 7529（非安全上下文退化 legacyCopyText 7543，生产 http
-              内网地址必须保留兜底）、pickByPath 7566、renderIframe 7653、renderApiList 7795
-              （v20 布局自适应 auto/grid/single + 紧凑拆分 + 点击复制）、editor 7933
-  8147–8427   rss_feed 8165（showState 8223、load 8275、editor 8377）
-  8428–8679   world_clock 8520：zoneOffsetMinutes 8448、fmtZoneTime 8478、tick 8583、editor 8624
+  6282–6826   calendar 6284：closeCalendarPop 6407、renderMonthGrid 6654、editor 6769
+  6827–7578   bilibili_live 7055：parseBiliTime 6852、v17 连续网格求解器 6917（solveLiveGrid 6987）、
+              applyLiveGrid 7148、refreshLayout 7185、showState 7230、renderList 7258、editor 7512
+  7579–8223   custom_embed 7675：copyTextToClipboard 7586（非安全上下文退化 legacyCopyText 7600，生产 http
+              内网地址必须保留兜底）、pickByPath 7623、**v28 displayValue 7644 / displayNumber 7663**、
+              renderIframe 7730、renderApiList 7872（v20 布局自适应 auto/grid/single + 紧凑拆分 + 点击复制）、
+              editor 8010
+  8224–8504   rss_feed 8242（showState 8300、load 8352、editor 8454）
+  8505–8786   world_clock 8597：zoneOffsetMinutes 8525、fmtZoneTime 8555、tick 8660、editor 8701
               （v24 xs 改等列紧凑瓷砖，日期/时差在 xs 与窄卡收起）
-  8710–11303  universal_http：**v27 通用交互变量 {{input}} 8921–9082（解析 parseHttpInputPlaceholder 8944、
-              firstHttpInputSpec 8975、hasHttpInputVar 8988、递归下降求值 evalHttpInputMath 8996——禁止 eval、
-              代入 applyHttpInputVars 9060）**、v23 KPI 主指标头 / 语义化徽章 8790–8900、
-              **v26 单卡配置整份复制 / 粘贴覆写 9083–9410（业务键白名单 HTTP_CFG_BUSINESS_KEYS 9091、
-              实例键 HTTP_CFG_INSTANCE_KEYS 9099、httpBusinessConfigOf 9163、buildHttpConfigPrompt 9179、
-              parseHttpBusinessConfig 9243、applyHttpBusinessConfig 9283、面板 buildHttpConfigTransfer 9334）**、
-              registerWidget 9414（**v27：成功胶囊 toastEl 9428 / 错误浮层 errBar 9433、
-              单行条切换 applySlim 9466 + measureSlim 9475、{{input}} 输入条 closeInputBar 9504 /
-              openInputBar 9510 / submitInputBar 9520**、showState 9625、buildRequest 9642、
-              actionSummary 9804、runAction 9815、renderDataResult 9991、render 10054、
-              resize 10096（尺寸变化同步单行条）、editor 10120（AI 快捷配置抽屉 10127、
-              动作摘要胶囊 10278、动作明细编辑 10490，末尾挂载转移面板））
-  11304–11962 quick_links：quickLinkIcon 10762、quickLinkIconNode 10836、buildQuickLinkFields 10922、
-              文件夹浮层 openQuickFolderPop 11032、registerWidget 11304（editor 11774）
-  11963–12317 todo_memo 11963（renderList 12000、addTodo 12051、relayout 12124、editor 12164）
-  12318–13158 weather：buildWeatherDetailUrl 12235、**v26 趋势窗口 12273–12316（TREND_PAST_MAX 12273 /
-              TREND_DEFAULT_PAST 12275、trendWindowOf 12278 —— 兼容旧 trendRange、trendRangeOf 12312
-              仅作旧调用适配）**、registerWidget 12318（weatherSig 12392、bodyInnerHeight 12415、
-              applyHeightTier 12431、layoutTrend 12492、drawTrend 12542 原生 SVG 折线图
-              **（v27：过去段温度标签 12698–12715，样式 .wx-trend-temp.is-past）**、render 12781、
-              load 12899、editor 13014 含开关 + 过去/未来天数输入）
-  13159–13863 notification_inbox：NOTIFY_LEVEL_TEXT 13159、notifyLevelText 13161、fetchNotifyList 13166、
-              notifyInboxChanged 13180、registerWidget 13464（showState 13508、ackMessage 13552、render 13576
-              卡片主面板只列未读 + 行尾 .ni-ack 快捷已读、load 13692、editor 13752）
-  13864–14233 system_monitor：sysFmtBytes 13838、sysPct 13858、registerWidget 13864
-              （showState 13884、makeTile 13913、buildTiles 13932、buildServices 13949、buildDetail 13987、
-              buildMini 14013、render 14042、load 14072、editor 14137、addRow 14156、syncServices 14181）
-  14234–14594 外观：resolvedTheme 14238、applyTheme 14244、applyPageTitle 14254、wallpaperProxyUrl 14270、
-              **v27 wallpaperCacheBust 14292（直链壁纸 _t= 防缓存）**、applyWallpaperVars 14318、
-              applyPalette 14372、extractPalette 14460、applyWallpaper 14512、applyBackground 14563
-  14595–15852 网格与卡片：cardTitleText 14599、GRID_COLUMNS=24 14605 与 GRID_ROW_PX=24 14606、
-              内容缩放 effectiveContentScale 14649 / applyContentScale 14658、applyCardSize 14740、
-              密度四档 SIZE_TIERS 14764 + ensureCardSizeObserver 14845、createCardElement 14881、
-              拖拽缩放吸附 measureGridMetrics 14984、编辑态自由拖拽与碰撞避让（selectedWidgets 15077 附近、
-              nearestFreeSlot 15573、findFreeSlot 15630、ensureWidgetCoords 15653）、
-              renderAll 15759、updateEmptyHint 15776、patchWidgetCard 15780、appendCard 15806、startTicker 15838
-  15853–15976 保存：validateClientConfig 15857、showToast 15899、scheduleSave 15908、flushSave 15914（防抖 POST）
-  15977–18080 设置抽屉与模态框：formField 16022、renderGlobalForm 16038、renderGlobalExtra 16116、
-              renderEngineList 16405、renderWidgetList 16412、buildWidgetEditor 16522
-              **（v27 三段式：标题+缩放同行 16537，组件可返回 {main, advanced} 16642）**、
-              **buildAdvancedDetails 16664（默认折叠的「高级设置 ▸」抽屉）**、buildContentScaleField 16680、
-              renderAddTypeOptions 16823、**bindScrimClose 16949（v25 遮罩拖拽划选误关闭守卫，全部浮层统一走它）**、
-              renderDrawer 16982、openDrawer 16990、closeDrawer 16998、setEditing 17008、
-              单卡参数设置模态框 openWidgetModal 17059 / closeWidgetModal 17070、openSettingsModal 17079、
-              **v27 全局设置 4 个场景标签页：SETTINGS_TABS 17289、switchSettingsTab 17298、
-              renderSettingsModal 17313**（含 v25 受信任内网主机、secrets 键值对、导出/导入配置）、
-              isMaskedSecretValue 17678、importConfigText 17753、添加组件模态框 openAddModal 17870 /
-              closeAddModal 17883
-  18081–19115 事件绑定与启动：bindGlobalEvents 18846（含 bindScrimClose 接线）、
-              focusSearchWidget 18089、renderBookmarksPanel 18652、applyBookmarkTree 18751、
-              openBookmarks 18807、loadConfig 19032、configFingerprint 19048、init 19068
+  8787–10859  universal_http：**v28 动态步进 expandHttpStateVars 8987（parseStepNumber 8981，
+              HTTP_STEP_NUMBER 支持整数/小数/正负/科学计数法；结果走 roundFloat）**、
+              **v27 通用交互变量 {{input}}：解析 parseHttpInputPlaceholder 9039、firstHttpInputSpec 9070、
+              hasHttpInputVar 9083、递归下降求值 evalHttpInputMath 9091（禁止 eval；v28 支持 `.5` 写法）、
+              代入 applyHttpInputVars 9157**、v23 KPI 主指标头 / 语义化徽章 8867 起（resolveHttpBadges、
+              normalizeHttpKpis、matchHttpBadge、pickStatePath）、
+              **v26 单卡配置整份复制 / 粘贴覆写 9180–9511（业务键白名单 HTTP_CFG_BUSINESS_KEYS 9188、
+              实例键 HTTP_CFG_INSTANCE_KEYS 9196、httpBusinessConfigOf 9260、buildHttpConfigPrompt 9276、
+              parseHttpBusinessConfig 9341、applyHttpBusinessConfig 9381、面板 buildHttpConfigTransfer 9432）**、
+              registerWidget 9512（**v27：成功胶囊 toastEl 9526 / 错误浮层 errBar 9531、
+              单行条切换 applySlim 9564 + measureSlim 9573、{{input}} 输入条 closeInputBar 9602 /
+              openInputBar 9608 / submitInputBar 9618**、showState 9723、buildRequest 9740、
+              actionSummary 9903、runAction 9914、**v23/v28 KPI 主指标头 buildHttpHeader 10029**、
+              paintActionHeader 10062、fetchState 10073、renderDataResult 10091、render 10154、
+              resize 10198（尺寸变化同步单行条）、editor 10220（AI 快捷配置抽屉、动作摘要胶囊、动作明细编辑，
+              末尾挂载转移面板））
+  10860–12061 quick_links：quickLinkIcon 10863、quickLinkIconNode 10937、buildQuickLinkFields 11023、
+              文件夹浮层 11110（openQuickFolderPop 11133）、registerWidget 11405（render 11734、editor 11875）
+  12062–12326 todo_memo 12064（renderList 12101、addTodo 12152、relayout 12225、editor 12265）
+  12327–13256 weather：buildWeatherDetailUrl 12336、**v26 趋势窗口（TREND_PAST_MAX 12374、
+              trendWindowOf 12379 —— 兼容旧 trendRange、trendRangeOf 12413 仅作旧调用适配）**、
+              registerWidget 12419（weatherSig 12493、applyHeightTier 12532、layoutTrend 12593、
+              drawTrend 12643 原生 SVG 折线图**（v27：过去段温度标签，样式 .wx-trend-temp.is-past）**、
+              render 12882、load 13000、editor 13115 含开关 + 过去/未来天数输入）
+  13257–13935 notification_inbox：NOTIFY_LEVEL_TEXT 13260、notifyLevelText 13262、fetchNotifyList 13267、
+              registerWidget 13565（showState 13609、ackMessage 13653、render 13677
+              卡片主面板只列未读 + 行尾 .ni-ack 快捷已读、load 13793、editor 13853）
+  13936–14334 system_monitor：sysFmtBytes 13939、sysPct 13959、registerWidget 13965
+              （showState 13985、makeTile 14014、buildTiles 14033、buildServices 14050、buildDetail 14088、
+              buildMini 14114、render 14143、load 14173、editor 14238、addRow 14257、syncServices 14282）
+  14335–14810 外观：resolvedTheme 14339、applyTheme 14345、applyPageTitle 14355、wallpaperProxyUrl 14371、
+              **v28 壁纸本地缓存：WALLPAPER_CACHE_KEY 14396、readWallpaperCache 14401、writeWallpaperCache 14420、
+              currentWallpaperApi 14435、reusableWallpaperStamp 14441、applyWallpaperStamp 14450、
+              readWallpaperStamp 14456**、**v27/v28 wallpaperCacheBust 14465（(url,{fresh}) 签名）**、
+              rememberWallpaper 14499、applyWallpaperVars 14527、applyPalette 14581、extractPalette 14669、
+              applyWallpaper 14722（opts.fresh）、randomWallpaper 14757、applyBackground 14779
+  14811–16068 网格与卡片：cardTitleText 14815、GRID_COLUMNS=24 14821 与 GRID_ROW_PX=24 14822、
+              内容缩放 effectiveContentScale 14865 / applyContentScale、applyCardSize 14956、
+              密度四档 SIZE_TIERS 14980 + ensureCardSizeObserver 15061、createCardElement 15097、
+              拖拽缩放吸附 measureGridMetrics 15200、编辑态自由拖拽与碰撞避让（nearestFreeSlot 15789、
+              findFreeSlot 15846、ensureWidgetCoords 15869）、renderAll 15975、updateEmptyHint 15992、
+              patchWidgetCard 15996、appendCard 16022、startTicker 16054
+  16069–16192 保存：validateClientConfig 16073、showToast 16115、scheduleSave 16124、flushSave 16130（防抖 POST）
+  16193–18296 设置抽屉与模态框：formField 16238、renderGlobalForm 16254、renderGlobalExtra 16332、
+              renderEngineList 16621、renderWidgetList 16628、buildWidgetEditor 16738
+              **（v27 三段式：标题+缩放同行，组件可返回 {main, advanced}）**、
+              **buildAdvancedDetails 16880（默认折叠的「高级设置 ▸」抽屉）**、buildContentScaleField 16896、
+              renderAddTypeOptions 17039、**bindScrimClose 17165（v25 遮罩拖拽划选误关闭守卫，全部浮层统一走它）**、
+              renderDrawer 17198、openDrawer 17206、closeDrawer 17214、setEditing 17224、
+              单卡参数设置模态框 openWidgetModal 17275 / closeWidgetModal 17286、openSettingsModal 17295、
+              **v27 全局设置 4 个场景标签页：SETTINGS_TABS 17505、switchSettingsTab 17514、
+              renderSettingsModal 17529**（含 v25 受信任内网主机、secrets 键值对、导出/导入配置）、
+              isMaskedSecretValue 17894、importConfigText 17969、添加组件模态框 openAddModal 18086 /
+              closeAddModal 18099
+  18297–19331 事件绑定与启动：bindGlobalEvents 19062（含 bindScrimClose 接线）、
+              focusSearchWidget 18305、renderBookmarksPanel 18868、applyBookmarkTree 18967、
+              openBookmarks 19023、loadConfig 19248、configFingerprint 19264、init 19284
               （两阶段启动：先 localStorage 快照零等待出画面，再后台静默校准）
 ```
 
@@ -213,21 +222,31 @@
 | `config.json.broken-<ts>` | `recoverBrokenConfig` 隔离出的坏文件 | 仅在配置损坏时出现 |
 
 **v27 前端结构约定（不新增任何配置字段，纯 UI 重组）**
-- **全局设置**：`renderSettingsModal`（17313）用 `SETTINGS_TABS`（17289）把既有字段切成 4 个标签页 ——
-  「外观与壁纸」/「布局与交互」/「凭据与安全」/「备份与数据」；`switchSettingsTab`（17298）**只做显隐不重建表单**，
+- **全局设置**：`renderSettingsModal`（17529）用 `SETTINGS_TABS`（17505）把既有字段切成 4 个标签页 ——
+  「外观与壁纸」/「布局与交互」/「凭据与安全」/「备份与数据」；`switchSettingsTab`（17514）**只做显隐不重建表单**，
   已输入的草稿不会丢。新增全局设置项时挂到语义最贴切的 panel，不要新开标签页。
-- **单卡参数**：`buildWidgetEditor`（16522）统一三段式 —— ① 标题 + 内容缩放同行双列（16537）；
-  ② 中部只留 2~4 个高频参数；③ 低频极客项由组件 `editor` 返回 `{ main, advanced }`（16642），
-  经 `buildAdvancedDetails`（16664）收进默认折叠的原生 `<details>`「高级设置 ▸」。
+- **单卡参数**：`buildWidgetEditor`（16738）统一三段式 —— ① 标题 + 内容缩放同行双列；
+  ② 中部只留 2~4 个高频参数；③ 低频极客项由组件 `editor` 返回 `{ main, advanced }`，
+  经 `buildAdvancedDetails`（16880）收进默认折叠的原生 `<details>`「高级设置 ▸」。
   旧签名（直接返回节点）仍被兼容，整体留在中部。
-- **`universal_http` 设置面板**：AI 配置搬运收进顶部 `details`（10127）；动作按钮列表渲染成单行摘要胶囊
-  （`summary` + 颜色圆点 + 标签 + 方法 + 短路径，10278），点开才展开 headers / body。
+- **`universal_http` 设置面板**：AI 配置搬运收进顶部 `details`（`buildHttpConfigTransfer` 9432）；动作按钮列表渲染成单行摘要胶囊
+  （`summary` + 颜色圆点 + 标签 + 方法 + 短路径），点开才展开 headers / body。
 - **`{{input}}` 交互变量**（前端专用语法，**不写入 config 之外的结构、不影响 schema**）：
   `{{input}}` 原样代入 / `{{input:输入小时数}}` 自定义提示词 / `{{input * 3600}}`、`{{input + 1}}`
-  四则运算（仅 `+ - * /`、括号、负数，**递归下降求值，禁止 eval / Function**）。
-  解析入口 `parseHttpInputPlaceholder`（8944）、`firstHttpInputSpec`（8975）、`applyHttpInputVars`（9060）；
-  点击含变量的按钮会先弹卡片内贴底输入条（`openInputBar` 9510），回车提交 / Esc 取消。
-  模板提示词（`buildHttpConfigPrompt` 9179）必须同步列出该语法。
+  四则运算（仅 `+ - * /`、括号、负数、小数，**递归下降求值，禁止 eval / Function**）。
+  解析入口 `parseHttpInputPlaceholder`（9039）、`firstHttpInputSpec`（9070）、`applyHttpInputVars`（9157）；
+  点击含变量的按钮会先弹卡片内贴底输入条（`openInputBar` 9608），回车提交 / Esc 取消。
+  模板提示词（`buildHttpConfigPrompt` 9276）必须同步列出该语法。
+
+**v28 前端约定（同样不新增配置字段，纯前端行为与本地缓存）**
+- **壁纸本地缓存优先**：`startpage_wallpaper_cache`（`WALLPAPER_CACHE_KEY` 14396）是**独立于
+  `startpage_boot_cache` 的第二个 localStorage 键**，结构 `{api, url, stamp, savedAt}`。
+  `api` 存生成这张图的 `wallpaperApi` 源，源一变缓存即失效；`stamp` 就是那次实际请求用的 `_t` 值。
+  首屏脚本（3962–4066）与主脚本共用同一键名与同一套取戳规则，**改一处必须同步改另一处**。
+- **动态步进支持小数**：`{{data.xxx + 0.5}}` / `- 0.25` / `+ .5` 都合法，
+  操作数正则统一走 `HTTP_STEP_NUMBER`（5122），结果统一走 `roundFloat`（5130）。
+- **KPI 数值展示**：`buildHttpHeader`（10029）与数据指纹都走 `displayNumber`（7663），
+  接口返回 22.5 就显示 22.5，不再被取整抹掉；`22.0` 显示成 `22`，不做无意义补零。
 
 **契约要求**
 1. 新增字段必须**可选且有默认值**，走 `normalizeConfig` / `migrateLegacyConfig` 兜底；旧配置文件必须仍能启动。
@@ -235,6 +254,8 @@
 3. `global.bilibiliCookie` 是 2 年有效真实凭据：服务端掩码下发、`restoreMaskedCookie` 回填；**禁止在日志、错误、响应中输出未掩码 Cookie**。
 4. `widgets[].w/h` 是 24 列 × 24px 网格单位（不是 cols/rows），另有 `x/y/colSpan`；尺寸换算只走 `snapWidth`/`clampCols`/`clampRows`。
 5. 小主机上的 `data/` 是**线上真实数据**（用户布局 + Cookie）；本机 `data/` 只是调试副本，同步时不得覆盖远端 `data/`。
+6. 前端 localStorage 只存**可重建的缓存**（配置快照、壁纸缓存 URL、列表数据），绝不存明文凭据；
+   清掉 localStorage 页面必须仍能正常工作（最多多一次网络请求）。
 
 ---
 
@@ -264,10 +285,10 @@ nohup node server.js > /tmp/server-8090.log 2>&1 &          # 重启
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8090/
 ```
 
-**同步到生产小主机（下文统一用 shell 变量 `PROD_HOST` 表示主机，`DEPLOY_DIR` 表示部署目录，均按实际填写）**
+**同步到生产小主机（下文统一用 shell 变量 `PROD_HOST` 表示 SSH 别名或 `user@host`，`DEPLOY_DIR` 表示部署目录，均按实际填写）**
 ```bash
-PROD_HOST="<user>@<prod-host>"     # 例：deploy@203.0.113.10，按实际填写
-DEPLOY_DIR="<deploy-dir>"          # 例：/opt/<app>/<repo>
+PROD_HOST="<prod-ssh-alias>"       # SSH 别名，或写成 <user>@<prod-host>
+DEPLOY_DIR="<deploy-dir>"          # 例：/opt/<app>/<repo>，按实际填写
 cd "<repo>"
 # 1) 打包：严格排除 data/、.git/、node_modules/、日志与坏文件
 tar czf "$TMPDIR/ps.tar.gz" --exclude=./data --exclude=./.git --exclude=./node_modules \
@@ -295,23 +316,38 @@ ssh -o BatchMode=yes "$PROD_HOST" "docker ps --filter name=personal-startpage --
 4. **不要默认启动无头浏览器跑端到端测试**（慢且易误判）；仅当改动涉及网格求解器、拖拽碰撞、书签键盘流等强交互时按需启用，用完清理脚本。
 5. 提交信息沿用风格 `feat(vNN): …` / `fix(scope): …` / `docs: …`，一次提交只做一件事；收尾自查 `git status` 只有预期文件、`data/` 零改动、远端容器 healthy。
 6. **`newtab.js` 的地址探测必须串行，禁止改回 `Promise.all`**：并行是「谁先响应谁赢」，本机回环 ~2ms、局域网小主机 ~22ms，并行竞速中局域网必输，`CANDIDATES` 顺序形同虚设；一旦选中本机就会 `rememberAddr` 记死，此后每次开新标签页都连本机那份未同步的配置（RSS 源、布局全错位）。配套不变式：① 回环地址（`127.0.0.1`/`localhost`/`::1`）永不写入 `chrome.storage`；② `boot()` 读到回环地址不直接采用，改为重新探测；③ 首选地址（非回环 / 用户手动指定）加载超时**不自动降级**，停在错误态由用户决定。
-7. **`universal_http` 的复制 / 粘贴覆写走键白名单**：复制只导出 `HTTP_CFG_BUSINESS_KEYS`（static/index.html 8610），
-   粘贴只认这组键、并静默丢弃 `HTTP_CFG_INSTANCE_KEYS`（8618）。新增任何业务字段时必须同步加进白名单，
+7. **`universal_http` 的复制 / 粘贴覆写走键白名单**：复制只导出 `HTTP_CFG_BUSINESS_KEYS`（static/index.html 9188），
+   粘贴只认这组键、并静默丢弃 `HTTP_CFG_INSTANCE_KEYS`（9196）。新增任何业务字段时必须同步加进白名单，
    否则「复制空白模板」与 AI 提示词都学不到它；`id / x / y / w / h / colSpan / title / contentScale` 永远不进业务配置。
-8. **天气趋势窗口只有一个真源**：`trendWindowOf`（12278）同时服务卡片绘制与参数设置；`trendRangeOf`（12312）
+8. **天气趋势窗口只有一个真源**：`trendWindowOf`（12379）同时服务卡片绘制与参数设置；`trendRangeOf`（12413）
    只是旧配置适配层 —— 新代码禁止直接读 `cfg.trendRange`，否则「前 3 后 7」会被旧字段覆盖回对称范围。
 9. **`universal_http` 卡片反馈只许绝对定位**：成功 = `.uh-toast`（1630）贴右上角胶囊、3 s 淡出且
    `pointer-events:none`；失败 = `.uh-errbar`（1653）贴底浮层带关闭按钮；`{{input}}` 输入条 =
    `.uh-inputbar`（1688）同样贴底。三者都 `position:absolute`，**任何情况下不得改回文档流内块级反馈**，
    否则会撑爆卡片触发内部滚动条。成功反馈默认只显示「✓ 已执行」，**仅当动作显式配了 `extractPath` 才回显提取文本**，
    禁止再把原始 JSON 响应打印进卡片。
-10. **单行横条模式靠 JS 打 class，不靠容器查询**：`.card.is-uh-slim`（1591）由组件 `resize`（10096）按
+10. **单行横条模式靠 JS 打 class，不靠容器查询**：`.card.is-uh-slim`（1591）由组件 `resize`（10198）按
    真实边框盒高度切换（阈值 130px）；CSS 容器查询选不中容器自身，`.w-universal.is-slim > .uh-holder`
     必须用 `>` 精确命中内容槽，写成 `> div` 会把绝对定位浮层卷进 flex 排布并让错误条常驻显示。
-11. **壁纸直链必须带防缓存戳**：`wallpaperCacheBust`（14292）对 http(s) 直链统一挂 `_t=<时间戳>`
-    （已有 `?` 用 `&`，已有 `_t=` 就地替换），`applyWallpaper`（14512）持久化与快照仍写**原始地址**。
-    首屏脚本（4019–4034）写 `window.__bootWallStamp`，主脚本只在 15 s 内复用该戳 —— 既避免首帧重复下载，
-    又不让旧戳污染后续「随机换一张」。
-12. **天气历史温度标签必须留次级样式**：`drawTrend`（12542）的过去段标签走 `.wx-trend-temp.is-past`（2676，
+11. **壁纸直链必须带防缓存戳，但戳要能被复用（v28 缓存优先）**：
+    `wallpaperCacheBust(url, { fresh })`（14465）对 http(s) 直链统一挂 `_t=<时间戳>`
+    （已有 `?` 用 `&`，已有 `_t=` 就地替换），`applyWallpaper`（14722）持久化与快照仍写**原始地址**。
+    取戳顺序固定为三条，**不得回退成「每次现生成」**：
+    ① `fresh:true`（只有「随机换一张」传）→ 无条件新戳；
+    ② localStorage `startpage_wallpaper_cache`（`WALLPAPER_CACHE_KEY` 14396）命中且
+       `url` 与当前 `wallpaperApi` 源都未变 → **原样复用上次那个戳**，让代理 URL 完全一致、浏览器强缓存直接命中。
+       这正是「新标签页首屏不再重新拉大图」的全部机制，曾经首屏最大的耗时就在这一次重复下载；
+    ③ 首次使用 / 源或地址刚改过 → 复用首屏脚本 15 s 内的 `window.__bootWallStamp`，否则现生成一次。
+    缓存**只在图片真实加载成功后**才写（`rememberWallpaper` 14499 走 `new Image()` 的 onload），
+    写失败（隐私模式/配额）静默降级，不要让壁纸功能因此报错。
+    首屏脚本的对应逻辑在 3962–4066：`readWallCache` 3967 与主脚本同键同结构，
+    `__bootWallReused` 4058 标记本次是否命中缓存 —— **两处取戳规则必须同步改，否则首帧会换成另一个 URL 再下载一遍**。
+12. **数值一律走 roundFloat / displayNumber，禁止裸 `Math.round(x*10000)/10000`**：
+    `HTTP_STEP_NUMBER`（5122）是「一个合法数值操作数」的唯一真源，字段步进、`{{input}}` 求值、
+    KPI 展示共用它；`roundFloat`（5130）清浮点尾差、`displayNumber`（7663）负责展示侧
+    （22.5 保留小数、22.0 → 22、22.500000000000004 → 22.5）。所有算术结果都必须过 `roundFloat`。
+    `expandHttpStateVars`（8987）的步进正则已放开到完整浮点，**不要再写只认整数 `\d+` 的新正则**；
+    `evalHttpInputMath`（9091）是递归下降解析，**永久禁止 eval / Function**。
+13. **天气历史温度标签必须留次级样式**：`drawTrend`（12643）的过去段标签走 `.wx-trend-temp.is-past`（2677，
     muted + opacity .78），未来段 `.wx-trend-temp`、今日 `.is-today`（accent + 700）；
     密度与未来段共用 `labelStep`，并从 `todayIndex` 往回取模，保证紧邻今日的历史点必有数字。

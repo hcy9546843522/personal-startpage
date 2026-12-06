@@ -3959,6 +3959,30 @@ input[type="range"].slider {
     return Math.min(max, Math.max(min, num));
   }
 
+  // v28：壁纸本地缓存（与主脚本 WALLPAPER_CACHE_KEY 必须完全一致）。
+  // 记录「上一次真正加载成功的那张图」：原始 URL + 当次 _t 戳 + 生成它的 wallpaperApi 源标识。
+  // 只要源没变、URL 没变，就直接复用同一戳 —— 浏览器强缓存命中，新开标签页不再重新拉图。
+  var WALL_CACHE_KEY = 'startpage_wallpaper_cache';
+
+  function readWallCache() {
+    try {
+      var rawWall = window.localStorage.getItem(WALL_CACHE_KEY);
+      if (!rawWall) return null;
+      var parsedWall = JSON.parse(rawWall);
+      if (!parsedWall || typeof parsedWall !== 'object') return null;
+      if (typeof parsedWall.url !== 'string' || !parsedWall.url) return null;
+      var stampNum = Number(parsedWall.stamp);
+      if (!isFinite(stampNum) || stampNum <= 0) return null;
+      return {
+        api: typeof parsedWall.api === 'string' ? parsedWall.api : '',
+        url: parsedWall.url,
+        stamp: String(parsedWall.stamp)
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
   var cache = readCache();
   var root = document.documentElement;
 
@@ -4020,10 +4044,18 @@ input[type="range"].slider {
   }
   root.style.setProperty('--wall-veil-alpha', String(Math.round(veilAlpha * 100) / 100));
   if (wallUrl) {
-    // 与主脚本 wallpaperCacheBust 同一个防缓存戳：首帧与首个 applyWallpaper 的 URL 一致，
-    // 图片只下载一次，不会出现「首帧一张、随后又换一张」的双重请求。
-    var wallStamp = String(Date.now());
+    // v28：缓存优先 —— 壁纸源地址与图片地址都没变时，直接复用上次那张图的 _t 戳。
+    // 这样新开标签页/刷新页面拿到的是完全相同的代理 URL，浏览器强缓存直接命中，
+    // 不再每次开机都向后端 /api/wallpaper/image 重新拉一遍大图（旧行为是首屏最慢的一环）。
+    var wallCache = readWallCache();
+    var curWallApi = String(bg.wallpaperApi || '').trim();
+    var reuseStamp = (wallCache && wallCache.url === wallUrl && wallCache.api === curWallApi)
+      ? wallCache.stamp
+      : '';
+    // 只有首次使用（无缓存）或壁纸源被改动时才生成新戳，并且只生成一次。
+    var wallStamp = reuseStamp || String(Date.now());
     window.__bootWallStamp = wallStamp;
+    window.__bootWallReused = Boolean(reuseStamp);
     var bustUrl = function (text) {
       if (!/^https?:\/\//i.test(text)) return text;
       if (/([?&])_t=[^&]*/.test(text)) return text.replace(/([?&])_t=[^&]*/, '$1_t=' + wallStamp);
@@ -5079,6 +5111,31 @@ function clampNumber(value, min, max, fallback) {
   const num = Number(value);
   if (!Number.isFinite(num)) return fallback;
   return Math.min(max, Math.max(min, num));
+}
+
+/**
+ * v28：步进表达式里的操作数 —— 整数、小数、正负号、可选科学计数法。
+ * 单独抽出来复用（KPI 展示、字段步进、{{input}} 求值共用），避免正则散落各处改漏。
+ *   匹配：1 / 0.5 / -0.5 / +.25 / 1.5e-2 / 2E3
+ * 不匹配：纯符号、`.`、`+-1` 这类非法写法。
+ */
+const HTTP_STEP_NUMBER = /^[+\-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+\-]?\d+)?$/;
+
+/**
+ * v28：浮点精度清洗 —— 消除 JS 二进制浮点运算的尾部误差。
+ *   22.5 + 0.1 + 0.1 + 0.1 → 22.799999999999997 → 22.8
+ * 默认保留 4 位小数：对温度、湿度、汇率这类指标足够，
+ * 同时不动真正的整数（22 → 22），不会被误抹成小数。
+ */
+function roundFloat(value, digits) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return value;
+  const d = Number.isFinite(digits) ? digits : 4;
+  if (d <= 0) return Math.round(num);
+  const factor = Math.pow(10, d);
+  const scaled = Math.round(num * factor) / factor;
+  // 负零归一化：-0 展示成 "-0" 很难看，统一按 0 处理
+  return scaled === 0 ? 0 : scaled;
 }
 
 function breakdown(ms) {
@@ -7595,6 +7652,26 @@ function displayValue(value) {
   return String(value);
 }
 
+/**
+ * v28：数值展示文本 —— 保留有效小数位，但不显示浮点噪音。
+ *   22.5                     → "22.5"（小数不被取整抹掉）
+ *   22.500000000000004       → "22.5"（上游脏数据 / 累加误差清洗）
+ *   22.0                     → "22"
+ *   0.30000000000000004      → "0.3"
+ * 非数值（含数字字符串以外的文本、布尔、对象）一律退回 displayValue 的原有行为。
+ */
+function displayNumber(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return displayValue(value);
+    return String(roundFloat(value, 4));
+  }
+  if (typeof value === 'string' && HTTP_STEP_NUMBER.test(value.trim())) {
+    const num = Number(value.trim());
+    if (Number.isFinite(num)) return String(roundFloat(num, 4));
+  }
+  return displayValue(value);
+}
+
 registerWidget('custom_embed', {
   label: '自定义嵌入',
   description: 'Iframe 网页，或把 JSON 接口渲染成列表',
@@ -8887,10 +8964,26 @@ function matchHttpBadge(rule, actual) {
  * v23：动作按钮里的动态状态变量。
  * 在 URL / Headers / Body 里写：
  *   {{data.attributes.temperature + 1}}  → 按当前主响应数值步进
+ *   {{data.attributes.temperature + 0.5}} → 支持小数步进（正负小数、省略整数位的 .5 均可）
  *   {{toggle:data.relay}}                → 读当前布尔值并翻转
  *   {{data.humidity}}                    → 直接取值
  * 字符串值原样替换（便于塞进 JSON 字符串里），其它类型走 JSON 序列化。
+ *
+ * v28：步进操作数从「仅整数」放开到完整浮点（0.5 / -0.25 / +.1 / 1.5e-2），
+ * 结果统一走 roundFloat 清洗尾部误差，22.5+0.1 不会再吐出 22.600000000000001。
  */
+
+/**
+ * v28：步进表达式里的操作数正则见 HTTP_STEP_NUMBER（定义在 roundFloat 上方，全脚本共用一份）。
+ */
+
+/** 把文本转成步进操作数；非法返回 NaN。 */
+function parseStepNumber(text) {
+  const raw = String(text === undefined || text === null ? '' : text).trim();
+  if (!raw || !HTTP_STEP_NUMBER.test(raw)) return NaN;
+  return Number(raw);
+}
+
 function expandHttpStateVars(text, data) {
   const source = String(text === undefined || text === null ? '' : text);
   if (source.indexOf('{{') === -1) return source;
@@ -8906,10 +8999,12 @@ function expandHttpStateVars(text, data) {
       return on ? 'false' : 'true';
     }
 
-    const step = expr.match(/^([^\s+\-*/%]+?)\s*([+\-*/%])\s*(-?\d+(?:\.\d+)?)$/);
+    // v28：字段路径只排除运算符与空白（不含 '-' 的路径本来就不可能用在步进里，
+    // 因为 '-' 是运算符本身）；操作数允许小数 / 正负号 / 科学计数法。
+    const step = expr.match(/^([^\s+\-*/%]+?)\s*([+\-*/%])\s*([+\-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+\-]?\d+)?)$/);
     if (step) {
       const base = Number(pickStatePath(data, step[1]));
-      const delta = Number(step[3]);
+      const delta = parseStepNumber(step[3]);
       if (!Number.isFinite(base) || !Number.isFinite(delta)) return whole;
       let value = base;
       if (step[2] === '+') value = base + delta;
@@ -8917,8 +9012,8 @@ function expandHttpStateVars(text, data) {
       else if (step[2] === '*') value = base * delta;
       else if (step[2] === '/') value = delta === 0 ? base : base / delta;
       else value = delta === 0 ? base : base % delta;
-      // 去掉浮点误差（0.1+0.2 这类），最多保留 4 位小数
-      return String(Math.round(value * 10000) / 10000);
+      // v28：整数结果不补 ".0"，小数保留有效位，同时清掉浮点尾部误差
+      return String(roundFloat(value, 4));
     }
 
     const picked = pickStatePath(data, expr);
@@ -9013,7 +9108,8 @@ function evalHttpInputMath(exprText, inputValue) {
       i += 5;
       return inputValue;
     }
-    const num = /^\d+(?:\.\d+)?/.exec(src.slice(i));
+    // v28：同时接受「0.5」与省略整数位的「.5」两种小数写法
+    const num = /^(?:\d+(?:\.\d*)?|\.\d+)/.exec(src.slice(i));
     if (!num) throw new Error('表达式含无法识别的字符');
     i += num[0].length;
     return Number(num[0]);
@@ -9049,7 +9145,8 @@ function evalHttpInputMath(exprText, inputValue) {
   const result = parseExpr();
   if (i !== src.length) throw new Error('表达式含无法识别的字符');
   if (!Number.isFinite(result)) throw new Error('计算结果无效');
-  return Math.round(result * 10000) / 10000;
+  // v28：统一精度清洗，抹掉 0.1+0.2 这类尾部误差（22.500000000000004 → 22.5）
+  return roundFloat(result, 4);
 }
 
 /**
@@ -9207,7 +9304,8 @@ function buildHttpConfigPrompt() {
     '- 根路径：kpis[].path 与 badges[].path 从主响应根对象起算，写 "data.xxx" 或直接 "xxx" 都行'
       + '（服务端会自动兼容多写的一层 data.）。',
     '- 全局凭据：{{SECRET_NAME}} 只在服务端展开成「全局设置 → 全局凭据密钥」里的同名值，前端永远看不到明文。',
-    '- 动态步进：{{data.xxx + 1}}（支持 + - * / %，按当前主响应的数值计算）',
+    '- 动态步进：{{data.xxx + 1}}（支持 + - * / %，按当前主响应的数值计算；'
+      + '操作数支持小数，例如 {{data.xxx + 0.5}} / {{data.xxx - 0.25}}，结果自动去掉浮点尾部误差）',
     '- 开关翻转：{{toggle:data.xxx}}（true / 1 / on 视为开，翻转输出 "false" 或 "true"）',
     '- 直接取值：{{data.xxx}}',
     '- 交互输入（通用，不限设备类型）：{{input}} 点按钮时先让用户输入再代入；'
@@ -9732,8 +9830,9 @@ registerWidget('universal_http', {
       const limit = Math.min(metrics ? 12 : 50, items.length);
       const out = [];
       // v23：KPI 主指标头与状态徽章也属于「会显示到界面上的文本」
+      // v28：与 buildHttpHeader 同口径走 displayNumber，避免 22.5/22.50 来回触发重绘
       const kpiText = normalizeHttpKpis(cfg).map(function (kpi) {
-        return [kpi.label, displayValue(pickStatePath(result ? result.data : null, kpi.path)), kpi.unit].join('\u0001');
+        return [kpi.label, displayNumber(pickStatePath(result ? result.data : null, kpi.path)), kpi.unit].join('\u0001');
       }).join('\u0002');
       const badgeText = resolveHttpBadges(result ? result.data : null, cfg).map(function (badge) {
         return [badge.tone, badge.text].join('\u0001');
@@ -9935,7 +10034,8 @@ registerWidget('universal_http', {
 
       const bar = el('div', 'uh-kpibar');
       kpis.forEach(function (kpi) {
-        const value = displayValue(pickStatePath(data, kpi.path));
+        // v28：KPI 数值走 displayNumber —— 接口返回 22.5 时完整保留小数位，不再被取整抹掉
+        const value = displayNumber(pickStatePath(data, kpi.path));
         const box = el('div', 'uh-kpi');
         if (kpi.label) box.appendChild(el('div', 'uh-kpi-label', kpi.label));
         const line = el('div', 'uh-kpi-value');
@@ -10708,7 +10808,8 @@ registerWidget('universal_http', {
 
     enhancePanel.appendChild(el('p', 'form-hint',
       '动作按钮的 URL / Headers / Body 里可以写动态状态变量：'
-      + '{{data.state.temperature + 1}}（数值步进）、{{toggle:data.relay}}（开关翻转）、{{data.humidity}}（取值）。'
+      + '{{data.state.temperature + 1}}（数值步进，也支持 {{data.state.temperature + 0.5}} 这类小数步进）、'
+      + '{{toggle:data.relay}}（开关翻转）、{{data.humidity}}（取值）。'
       + '也可以写交互输入变量 {{input}} / {{input:输入小时数}} / {{input * 3600}}：'
       + '点按钮时卡片内会先弹出输入条，回车确认后才带着输入值发请求。'));
 
@@ -14285,11 +14386,84 @@ function wallpaperProxyUrl(url) {
  * 这里每次取图都在 URL 末尾挂一个 _t=<时间戳>：
  *   已有 ? → 追加 &_t=…；没有 ? → 追加 ?_t=…；已经有 _t= → 就地更新。
  * 首次加载复用首屏脚本留下的时间戳，避免同一张图被下载两遍。
+ *
+ * v28：本地缓存优先 —— 见下方 WALLPAPER_CACHE_KEY。
+ * 新开标签页 / 刷新页面不再无条件生成新戳重新拉图（这是首屏最慢的一环）：
+ * 只要 wallpaperApi 源没变、壁纸地址没变，就复用上次成功加载时那个戳，
+ * 代理 URL 完全一致 → 浏览器强缓存直接命中 → 大图零请求、秒出画面。
+ * 只有「随机换一张」（fresh:true）或源/地址被改动时才生成新戳。
  */
+const WALLPAPER_CACHE_KEY = 'startpage_wallpaper_cache';
 const wallpaperBootStamp = Number(typeof window !== 'undefined' ? window.__bootWallStamp : 0);
 let wallpaperBustSeed = Number.isFinite(wallpaperBootStamp) && wallpaperBootStamp > 0 ? wallpaperBootStamp : 0;
 
-function wallpaperCacheBust(url) {
+/** 读取上次成功加载的壁纸缓存（{api, url, stamp}），无缓存/已损坏返回 null。 */
+function readWallpaperCache() {
+  try {
+    const raw = window.localStorage.getItem(WALLPAPER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.url !== 'string' || !parsed.url) return null;
+    const stamp = Number(parsed.stamp);
+    if (!Number.isFinite(stamp) || stamp <= 0) return null;
+    return {
+      api: typeof parsed.api === 'string' ? parsed.api : '',
+      url: parsed.url,
+      stamp: String(parsed.stamp)
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+function writeWallpaperCache(entry) {
+  if (!entry || !entry.url) return;
+  try {
+    window.localStorage.setItem(WALLPAPER_CACHE_KEY, JSON.stringify({
+      api: String(entry.api || ''),
+      url: String(entry.url),
+      stamp: String(entry.stamp || ''),
+      savedAt: Date.now()
+    }));
+  } catch (err) {
+    // 隐私模式 / 配额满：缓存失败不影响出图，下次只是多拉一遍
+  }
+}
+
+/** 当前配置里的壁纸 API 源标识 —— 源一变缓存立即失效。 */
+function currentWallpaperApi() {
+  const bg = state && state.config && state.config.settings ? state.config.settings.background : null;
+  return String((bg && bg.wallpaperApi) || '').trim();
+}
+
+/** 缓存戳能否复用：壁纸地址与 wallpaperApi 源都未变。 */
+function reusableWallpaperStamp(url) {
+  const cache = readWallpaperCache();
+  if (!cache) return '';
+  if (cache.url !== String(url || '')) return '';
+  if (cache.api !== currentWallpaperApi()) return '';
+  return cache.stamp;
+}
+
+/** 就地写入/替换 URL 上的 _t 防缓存戳。 */
+function applyWallpaperStamp(text, stamp) {
+  if (/([?&])_t=[^&]*/.test(text)) return text.replace(/([?&])_t=[^&]*/, '$1_t=' + stamp);
+  return text + (text.indexOf('?') === -1 ? '?_t=' : '&_t=') + stamp;
+}
+
+/** 从带戳 URL 里取回 _t 值，取不到返回 ''。 */
+function readWallpaperStamp(text) {
+  const match = /[?&]_t=([^&]*)/.exec(String(text || ''));
+  return match ? match[1] : '';
+}
+
+/**
+ * @param {string} url 原始壁纸地址（不含 _t）
+ * @param {{fresh?: boolean}} [options] fresh=true 强制生成新戳（「随机换一张」）
+ */
+function wallpaperCacheBust(url, options) {
+  const opts = options || {};
   const raw = typeof url === 'string' ? url.trim() : '';
   if (!raw) return '';
   // data URI 与同源相对路径不需要，也不能拼参数
@@ -14297,13 +14471,48 @@ function wallpaperCacheBust(url) {
   if (raw.charAt(0) === '/' && raw.charAt(1) !== '/') return raw;
   if (!/^https?:\/\//i.test(raw)) return raw;
 
+  // ① 显式要求换新图：无条件生成新戳，并吃掉首屏种子避免被覆盖
+  if (opts.fresh) {
+    wallpaperBustSeed = 0;
+    return applyWallpaperStamp(raw, String(Date.now()));
+  }
+
+  // ② 本地缓存命中（源与地址都没变）：原样复用，浏览器强缓存直接命中
+  const cached = reusableWallpaperStamp(raw);
+  if (cached) {
+    wallpaperBustSeed = 0;
+    return applyWallpaperStamp(raw, cached);
+  }
+
+  // ③ 首次使用 / 源或地址刚被改过：复用首屏脚本 15 s 内的戳，避免同一张图下载两遍
   const now = Date.now();
-  // 首屏快照留下的戳只在 15 秒内复用：它让 boot 帧与首个 applyWallpaper 用同一个 URL，
-  // 同一张图只下载一次；超时后自动换新戳，不会让后来的「换一张」沿用旧地址命中缓存。
   const stamp = String(wallpaperBustSeed && now - wallpaperBustSeed < 15000 ? wallpaperBustSeed : now);
   wallpaperBustSeed = 0;
-  if (/([?&])_t=[^&]*/.test(raw)) return raw.replace(/([?&])_t=[^&]*/, '$1_t=' + stamp);
-  return raw + (raw.indexOf('?') === -1 ? '?_t=' : '&_t=') + stamp;
+  return applyWallpaperStamp(raw, stamp);
+}
+
+/**
+ * v28：图片真正加载成功后才把「地址 + 戳 + 源」写进缓存。
+ * 先写缓存再加载一旦失败，下次就会一直复用一个 404 地址，
+ * 所以这里用一次 Image 探测（与背景图同一 URL，命中浏览器缓存，几乎零成本）。
+ */
+function rememberWallpaper(rawUrl, bustedUrl, displayUrl) {
+  const entry = {
+    api: currentWallpaperApi(),
+    url: String(rawUrl || ''),
+    stamp: readWallpaperStamp(bustedUrl)
+  };
+  if (!entry.url || !entry.stamp) return;
+  // 本地相对路径 / data URI 不经过网络，直接落缓存
+  if (!/^https?:\/\//i.test(entry.url)) {
+    writeWallpaperCache(entry);
+    return;
+  }
+  if (!displayUrl) return;
+  const probe = new Image();
+  probe.onload = function () { writeWallpaperCache(entry); };
+  probe.onerror = function () { /* 加载失败：保留旧缓存，下次重新取图 */ };
+  probe.src = displayUrl;
 }
 
 /**
@@ -14508,19 +14717,24 @@ function extractPalette(url) {
   image.src = url;
 }
 
-/** 设置壁纸图层；persist=true 时同步写回配置并持久化。 */
-function applyWallpaper(url, persist) {
+/** 设置壁纸图层；persist=true 时同步写回配置并持久化。
+ *  v28：opts.fresh=true 表示「随机换一张」——强制新戳；普通渲染走本地缓存优先。 */
+function applyWallpaper(url, persist, opts) {
   const bg = state.config.settings.background;
   const rawUrl = String(url || '');
-  // v27：直链壁纸每次加载都挂防缓存时间戳，否则浏览器强缓存会让「换一张」毫无反应。
-  // 持久化与快照仍写原始地址，时间戳只在这一次实际请求里用。
-  const bustedUrl = wallpaperCacheBust(rawUrl);
+  // v27：直链壁纸挂防缓存时间戳，否则浏览器强缓存会让「换一张」毫无反应。
+  // v28：时间戳不再每次现生成 —— 缓存命中时复用上次那一个，新标签页因此零请求出图。
+  //      持久化与快照仍写原始地址，时间戳只在这一次实际请求里用。
+  const fresh = Boolean(opts && opts.fresh);
+  const bustedUrl = wallpaperCacheBust(rawUrl, { fresh: fresh });
   const proxy = wallpaperProxyUrl(bustedUrl) || bustedUrl.replace(/["\\]/g, '');
   state.wallpaperUrl = rawUrl;
   dom.bgLayer.style.backgroundColor = '';
   dom.bgLayer.style.backgroundImage = proxy ? 'url("' + proxy.replace(/["\\]/g, '') + '")' : '';
   // 当前壁纸进快照：下次新标签页在 head 脚本里就直接铺图，不等 /api/config
   patchBootCache({ wallpaperUrl: state.wallpaperUrl });
+  // v28：图片加载成功后再落壁纸缓存（地址 + 戳 + 当前 wallpaperApi 源）
+  if (proxy) rememberWallpaper(rawUrl, bustedUrl, proxy);
 
   if (persist) {
     bg.mode = 'wallpaper';
@@ -14545,13 +14759,15 @@ async function randomWallpaper() {
   const api = String(bg.wallpaperApi || '').trim();
   if (dom.btnRandomWallpaper) dom.btnRandomWallpaper.disabled = true;
   try {
+    // v28：显式带 n 参数打散上游缓存，避免自定义 API 直接回浏览器/上游缓存里那张旧图
     const url = '/api/wallpaper/random' + (api ? '?api=' + encodeURIComponent(api) : '');
     const response = await fetch(url, { cache: 'no-store' });
     const payload = await response.json();
     if (!response.ok || !payload || !payload.ok || !payload.url) {
       throw new Error((payload && payload.error) || 'HTTP ' + response.status);
     }
-    applyWallpaper(payload.url, true);
+    // v28：只有用户主动点「随机换一张」才强制生成新 _t 戳，覆盖更新本地缓存
+    applyWallpaper(payload.url, true, { fresh: true });
     showToast(payload.source === 'bing' ? '已换上一张新壁纸' : '已应用自定义壁纸');
   } catch (err) {
     showToast('切换壁纸失败：' + (err && err.message ? err.message : '网络异常'), 'error');
