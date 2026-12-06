@@ -25,7 +25,7 @@
 <div align="center">
   <img src="docs/preview.png" alt="personal-startpage 界面预览" width="880">
   <br>
-  <sub>📷 截图待补充：把界面截图保存为 <code>docs/preview.png</code>，这里就会自动显示成真实预览图。</sub>
+  <sub>深色玻璃拟态主题 · 卡片式 24 列网格 · 壁纸自动取色</sub>
 </div>
 
 > 深色 / 浅色主题跟随系统，也支持随机壁纸自动取色。首次启动会生成一套可直接使用的演示卡片：搜索、快捷导航、天气、日历、倒计时、世界时钟、待办、万能请求、RSS —— 开箱即用，不需要先配置任何东西。
@@ -224,7 +224,7 @@ personal-startpage/
 ├── server.js                  # 静态托管 + 全部 /api 路由（单文件）
 ├── static/index.html          # 单文件前端：主题、网格、组件引擎、刷新调度
 ├── chrome-bookmark-bridge/    # Chrome MV3 扩展：书签同步 + 接管新标签页
-├── docs/                      # README 用的截图（preview.png / donate.png）
+├── docs/                      # 截图（preview.png）+ 完整参考文档（REFERENCE.md）
 ├── data/                      # 运行时数据（gitignore，备份这个目录即可）
 ├── Dockerfile
 ├── docker-compose.yml
@@ -368,9 +368,13 @@ registerWidget('my_widget', {
 
 <br>
 
-<img src="docs/donate.png" alt="赞赏码" width="220">
+<a href="https://ifdian.net/a/balabalaxiaomoxian">
+  <img src="https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E4%BD%9C%E8%80%85%E5%96%9D%E6%9D%AF%E5%92%96%E5%95%A1-946CE6?style=for-the-badge&logo=buymeacoffee&logoColor=white" alt="爱发电赞助" height="36">
+</a>
 
-<sub>把赞赏码保存为 <code>docs/donate.png</code> 即可显示；也可直接访问 <a href="https://afdian.com/a/your_id">爱发电主页</a>。</sub>
+<br><br>
+
+<sub>点击上方按钮或直接访问 <a href="https://ifdian.net/a/balabalaxiaomoxian">ifdian.net/a/balabalaxiaomoxian</a></sub>
 
 <br><br>
 
