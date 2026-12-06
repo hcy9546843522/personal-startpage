@@ -2443,6 +2443,11 @@ body.is-editing .wx-city-link { pointer-events: none; }
 .wx-trend-temp.is-today { fill: var(--accent); opacity: 1; font-weight: 700; }
 .wx-trend-date { fill: var(--muted); opacity: .85; font-size: 9.5px; font-variant-numeric: tabular-nums; }
 .wx-trend-date.is-today { fill: var(--accent); opacity: 1; font-weight: 600; }
+/* v26：天气趋势窗口 —— 过去 / 未来两个独立天数并排输入 */
+.wx-trend-days { display: flex; gap: 10px; }
+.wx-trend-days label { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.wx-trend-days .input { padding: 7px 10px; }
+.wx-trend-days .input:disabled { opacity: .5; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; }
 .radio-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
 .radio-row input { accent-color: var(--accent); cursor: pointer; }
@@ -8420,8 +8425,10 @@ function normalizeHttpActions(cfg) {
     });
   }
 
-  // 旧配置迁移：只在动作模式下把顶层单请求字段包成第一个动作按钮
-  if (!list.length && config.mode === 'action' && typeof config.url === 'string' && config.url.trim()) {
+  // 旧配置迁移：只在动作模式下把顶层单请求字段包成第一个动作按钮。
+  // v26：仅当 actions 字段整体缺失时才迁移 —— 显式的空数组表示用户主动清空了按钮组，
+  // 再拿顶层 url 补一个「立即执行」等于把用户的删除操作静默撤销。
+  if (raw === null && !list.length && config.mode === 'action' && typeof config.url === 'string' && config.url.trim()) {
     const method = String(config.method || 'GET').trim().toUpperCase();
     list.push({
       id: 'a1',
@@ -8590,6 +8597,334 @@ function resolveHttpItems(data, arrayPath) {
   if (picked && typeof picked === 'object') return [picked];
   if (data && typeof data === 'object' && !Array.isArray(data)) return [data];
   return [];
+}
+
+/* ------------- v26：单卡配置的整份复制 / 粘贴覆写 ------------- */
+
+/**
+ * v26：universal_http 的业务配置键。
+ * 「复制当前配置」只导出这些键，「粘贴覆写」也只认这些键 —— 卡片身份（id）、
+ * 画布坐标（x / y）、尺寸（w / h / colSpan）、标题与内容缩放永远留在原卡片上，
+ * 因此同一份 JSON 可以安全地克隆到另一张卡片，不会把别人的布局一起搬走。
+ */
+const HTTP_CFG_BUSINESS_KEYS = [
+  'mode', 'method', 'url', 'headersText', 'bodyText',
+  'pollSec', 'arrayPath', 'display',
+  'titleField', 'valueField', 'labelField', 'linkField',
+  'kpis', 'badges', 'actions', 'refreshAfterAction'
+];
+
+/** v26：实例级键。复制时剔除；粘贴时静默忽略（方便直接贴整张卡片或整段 widget）。 */
+const HTTP_CFG_INSTANCE_KEYS = ['id', 'type', 'title', 'x', 'y', 'w', 'h', 'colSpan', 'contentScale'];
+
+/**
+ * v26：字段完整、类型合法的示例配置，作为 AI 提示词里的「可改样板」。
+ * 192.0.2.10 是 RFC 5737 文档专用地址段（不是任何真实内网），
+ * 凭据一律写成 {{SECRET_KEY}} 占位符 —— 明文只在服务端展开。
+ */
+const HTTP_CFG_SAMPLE = {
+  mode: 'data',
+  method: 'GET',
+  url: 'http://192.0.2.10:8080/api/status',
+  headersText: '{"Authorization": "Bearer {{SECRET_DEVICE_TOKEN}}"}',
+  bodyText: '',
+  pollSec: 60,
+  arrayPath: 'data.items',
+  display: 'metrics',
+  titleField: 'title',
+  valueField: 'value',
+  labelField: 'label',
+  linkField: 'url',
+  kpis: [
+    { label: '温度', path: 'data.state.temperature', unit: '°C' },
+    { label: '湿度', path: 'data.state.humidity', unit: '%' }
+  ],
+  badges: [
+    { path: 'data.state.power', op: '==', value: 'on', label: '运行中', tone: 'ok' },
+    { path: 'data.state.power', op: '!=', value: 'on', label: '已关闭', tone: 'danger' }
+  ],
+  actions: [
+    {
+      id: 'act1',
+      label: '重启设备',
+      color: 'amber',
+      method: 'POST',
+      url: 'http://192.0.2.10:8080/api/reboot',
+      headers: '{"Authorization": "Bearer {{SECRET_DEVICE_TOKEN}}"}',
+      body: '{"force": true}',
+      extractPath: 'data.message'
+    },
+    {
+      id: 'act2',
+      label: '目标 +1',
+      color: 'blue',
+      method: 'POST',
+      url: 'http://192.0.2.10:8080/api/target?value={{data.state.temperature + 1}}',
+      headers: '',
+      body: '',
+      extractPath: 'data.message'
+    },
+    {
+      id: 'act3',
+      label: '电源开关',
+      color: 'green',
+      method: 'POST',
+      url: 'http://192.0.2.10:8080/api/power?on={{toggle:data.state.power}}',
+      headers: '',
+      body: '',
+      extractPath: 'data.message'
+    }
+  ],
+  refreshAfterAction: true
+};
+
+/** v26：取业务配置的深拷贝（剔除实例键；不可序列化的键直接跳过，绝不让复制整体失败）。 */
+function httpBusinessConfigOf(cfg) {
+  const source = cfg && typeof cfg === 'object' ? cfg : {};
+  const out = {};
+  HTTP_CFG_BUSINESS_KEYS.forEach(function (key) {
+    const value = source[key];
+    if (value === undefined || value === null) return;
+    try {
+      out[key] = JSON.parse(JSON.stringify(value));
+    } catch (err) {
+      // 忽略该键即可，其余键照常导出
+    }
+  });
+  return out;
+}
+
+/** v26：「复制空白模板」的完整文本：AI 提示词 + 字段速查 + 示例 JSON。 */
+function buildHttpConfigPrompt() {
+  const sample = JSON.stringify(HTTP_CFG_SAMPLE, null, 2);
+  return [
+    '你是配置生成器。请为「万能请求」卡片输出一份 config JSON。',
+    '',
+    '【输出约束】',
+    '1. 只输出一个 JSON 对象，不要解释、不要寒暄、不要前后缀。',
+    '2. 不要用 ``` 代码块包裹，不要写注释，不要加任何多余键。',
+    '3. 键名必须严格来自下方速查表；拿不准就省略该键，禁止臆造键名或拼错枚举值。',
+    '4. headersText / bodyText / actions[].headers / actions[].body 都是「JSON 字符串」，不是嵌套对象，内含双引号必须转义。',
+    '5. 数值字段给数字、布尔字段给 true/false，不要用字符串代替。',
+    '',
+    '【关键字段速查】',
+    '- mode: "data" | "action"     数据读取模式 | 动作触发模式',
+    '- display: "list" | "metrics"  列表 | 关键指标卡（仅 mode="data" 时有意义）',
+    '- method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"',
+    '- url: 完整 http(s) 地址；动作模式下每个按钮用自己的 actions[].url',
+    '- pollSec: 0~3600 秒，0 = 只在点「执行」时请求',
+    '- arrayPath: 点分路径，例如 "data.items"；留空表示取响应根节点',
+    '- titleField / valueField / labelField / linkField: 列表与指标卡取值的字段名',
+    '- kpis: 最多 2 项 [{label, path, unit}]',
+    '- badges: 最多 3 条同时显示 [{path, op, value, label, tone}]；'
+      + 'op ∈ ">=" ">" "<=" "<" "==" "!=" "contains"；tone ∈ "" "ok" "warn" "danger" "info"',
+    '- actions: 动作按钮组 [{id, label, color, method, url, headers, body, extractPath}]；'
+      + 'color ∈ "" "blue" "green" "amber" "red" "purple"',
+    '- refreshAfterAction: true | false   动作成功后是否自动回读主请求',
+    '',
+    '【取值与变量语法】',
+    '- 根路径：kpis[].path 与 badges[].path 从主响应根对象起算，写 "data.xxx" 或直接 "xxx" 都行'
+      + '（服务端会自动兼容多写的一层 data.）。',
+    '- 全局凭据：{{SECRET_NAME}} 只在服务端展开成「全局设置 → 全局凭据密钥」里的同名值，前端永远看不到明文。',
+    '- 动态步进：{{data.xxx + 1}}（支持 + - * / %，按当前主响应的数值计算）',
+    '- 开关翻转：{{toggle:data.xxx}}（true / 1 / on 视为开，翻转输出 "false" 或 "true"）',
+    '- 直接取值：{{data.xxx}}',
+    '',
+    '【示例（字段完整、类型合法，可直接改；192.0.2.10 是文档示例地址，请换成你的实际地址）】',
+    sample,
+    '',
+    '现在按上述约束输出 JSON。'
+  ].join('\n');
+}
+
+/** v26：剥离 Markdown 代码块与首尾说明文字，取出纯 JSON 文本。 */
+function stripJsonFence(text) {
+  let raw = String(text === undefined || text === null ? '' : text).trim();
+  if (!raw) return '';
+  const fence = raw.match(/^```[\w-]*\s*\r?\n?([\s\S]*?)\r?\n?```$/);
+  if (fence) raw = fence[1].trim();
+  // 模型偶尔在 JSON 前后加一句「这是配置：」，按首个 { 到末个 } 截取
+  if (raw.charAt(0) !== '{') {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start >= 0 && end > start) raw = raw.slice(start, end + 1).trim();
+  }
+  return raw;
+}
+
+/**
+ * v26：解析粘贴内容 → { ok, config?, unknown?, error? }。
+ * 只保留业务键；实例键静默丢弃；其余键收集进 unknown 供提示。
+ */
+function parseHttpBusinessConfig(text) {
+  const raw = stripJsonFence(text);
+  if (!raw) return { ok: false, error: '内容是空的，先把 AI 回复整段贴进来。' };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    return { ok: false, error: 'JSON 解析失败：' + (err && err.message ? err.message : '格式不合法') };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, error: '需要粘贴一个 JSON 对象（{ ... }）。' };
+  }
+  // 兼容直接贴整张卡片 / 整段 widget：统一从里面的 config 取
+  let source = parsed;
+  if (source.config && typeof source.config === 'object' && !Array.isArray(source.config)) {
+    source = source.config;
+  }
+  const picked = {};
+  const unknown = [];
+  Object.keys(source).forEach(function (key) {
+    if (HTTP_CFG_INSTANCE_KEYS.indexOf(key) !== -1) return;
+    if (HTTP_CFG_BUSINESS_KEYS.indexOf(key) === -1) {
+      unknown.push(key);
+      return;
+    }
+    picked[key] = source[key];
+  });
+  if (!Object.keys(picked).length) {
+    return {
+      ok: false,
+      error: '没识别到可覆写的业务字段；可用字段：' + HTTP_CFG_BUSINESS_KEYS.join(' / ')
+    };
+  }
+  return { ok: true, config: picked, unknown: unknown };
+}
+
+/**
+ * v26：把业务配置写进当前卡片（就地改 cfg，调用方负责保存与重绘）。
+ * 数组段一律走既有归一化函数，先把 AI 多给的脏条目过滤掉再落盘。
+ */
+function applyHttpBusinessConfig(cfg, picked) {
+  const next = picked || {};
+  const has = function (key) { return Object.prototype.hasOwnProperty.call(next, key); };
+  const asText = function (value, max) {
+    const str = typeof value === 'string'
+      ? value
+      : (value && typeof value === 'object' ? JSON.stringify(value) : '');
+    return max ? str.slice(0, max) : str;
+  };
+
+  if (has('mode')) cfg.mode = next.mode === 'action' ? 'action' : 'data';
+  if (has('method')) {
+    const method = String(next.method || 'GET').trim().toUpperCase();
+    cfg.method = HTTP_ACTION_METHODS.indexOf(method) !== -1 ? method : 'GET';
+  }
+  if (has('url')) cfg.url = asText(next.url).trim().slice(0, 2048);
+  if (has('headersText')) cfg.headersText = asText(next.headersText);
+  if (has('bodyText')) cfg.bodyText = asText(next.bodyText);
+  if (has('pollSec')) {
+    const poll = Number(next.pollSec);
+    cfg.pollSec = Number.isFinite(poll) ? Math.min(3600, Math.max(0, Math.round(poll))) : 0;
+  }
+  if (has('arrayPath')) cfg.arrayPath = asText(next.arrayPath).trim().slice(0, 200);
+  if (has('display')) cfg.display = next.display === 'metrics' ? 'metrics' : 'list';
+  ['titleField', 'valueField', 'labelField', 'linkField'].forEach(function (key) {
+    if (has(key)) cfg[key] = asText(next[key]).trim().slice(0, 200);
+  });
+  if (has('refreshAfterAction')) cfg.refreshAfterAction = next.refreshAfterAction !== false;
+
+  if (has('kpis')) {
+    cfg.kpis = Array.isArray(next.kpis) ? next.kpis : [];
+    cfg.kpis = normalizeHttpKpis(cfg);
+  }
+  if (has('badges')) {
+    cfg.badges = Array.isArray(next.badges) ? next.badges : [];
+    cfg.badges = normalizeHttpBadges(cfg);
+  }
+  if (has('actions')) {
+    const list = Array.isArray(next.actions) ? next.actions : [];
+    if (list.length) {
+      cfg.actions = list;
+      normalizeHttpActions(cfg);
+    } else {
+      // 显式给空数组 = 清空按钮组；不能让旧迁移逻辑把顶层 url 复活成第一个按钮
+      cfg.actions = [];
+    }
+  }
+  return cfg;
+}
+
+/** v26：参数设置里的「复制模板 / 复制当前 / 粘贴覆写」面板。 */
+function buildHttpConfigTransfer(widget, cfg, ctx) {
+  const panel = el('div');
+
+  panel.appendChild(el('p', 'form-hint',
+    '配置可以整份搬来搬去：「复制空白模板」带上 AI 提示词与字段速查，把 AI 的回复整段贴回下面即可覆写；'
+    + '覆写只改请求与指标这类业务配置，卡片的 id、坐标与尺寸保持不变。'));
+
+  const topRow = el('div', 'wallpaper-actions');
+
+  const copyTemplateBtn = el('button', 'btn btn-ghost btn-sm', '复制空白模板（AI 提示词版）');
+  copyTemplateBtn.type = 'button';
+  copyTemplateBtn.title = '复制含 AI 提示词、字段速查与示例 JSON 的完整模板';
+  copyTemplateBtn.addEventListener('click', function () {
+    copyTextToClipboard(buildHttpConfigPrompt()).then(function (ok) {
+      showToast(ok ? '模板已复制，粘给 AI 即可' : '复制失败，请手动选中文本复制');
+    });
+  });
+
+  const copyCurrentBtn = el('button', 'btn btn-ghost btn-sm', '复制当前配置');
+  copyCurrentBtn.type = 'button';
+  copyCurrentBtn.title = '只复制业务配置（不含 id / 坐标 / 尺寸），可直接贴到另一张卡片';
+  copyCurrentBtn.addEventListener('click', function () {
+    const text = JSON.stringify(httpBusinessConfigOf(cfg), null, 2);
+    copyTextToClipboard(text).then(function (ok) {
+      showToast(ok ? '当前配置已复制' : '复制失败，请手动选中文本复制');
+    });
+  });
+
+  topRow.appendChild(copyTemplateBtn);
+  topRow.appendChild(copyCurrentBtn);
+  panel.appendChild(topRow);
+
+  const area = el('textarea', 'todo-memo');
+  area.rows = 6;
+  area.spellcheck = false;
+  area.placeholder = '把 AI 回复的整段内容贴到这里（带 ```json 代码块也没关系），再点「应用覆写」。';
+  panel.appendChild(area);
+
+  const stateLine = el('p', 'form-hint', '等待粘贴…');
+  function say(text, bad) {
+    stateLine.textContent = text;
+    stateLine.style.color = bad ? 'var(--danger)' : '';
+  }
+
+  const bottomRow = el('div', 'wallpaper-actions');
+
+  const applyBtn = el('button', 'btn btn-primary btn-sm', '应用覆写');
+  applyBtn.type = 'button';
+  applyBtn.addEventListener('click', function () {
+    const result = parseHttpBusinessConfig(area.value);
+    if (!result.ok) {
+      say(result.error, true);
+      return;
+    }
+    applyHttpBusinessConfig(cfg, result.config);
+    ctx.notifyChange();
+    showToast('配置已覆写，立即生效');
+    // 整块重建表单：粘贴进来的 mode / display 会改变面板显隐与列表行数，
+    // 逐项回填输入框既繁琐又容易和现有同步逻辑打架。
+    openWidgetModal(widget.id);
+    if (result.unknown && result.unknown.length) {
+      showToast('已忽略不认识的键：' + result.unknown.slice(0, 4).join('、'));
+    }
+  });
+
+  const clearBtn = el('button', 'btn btn-ghost btn-sm', '清空输入');
+  clearBtn.type = 'button';
+  clearBtn.addEventListener('click', function () {
+    area.value = '';
+    say('等待粘贴…', false);
+  });
+
+  bottomRow.appendChild(applyBtn);
+  bottomRow.appendChild(clearBtn);
+  panel.appendChild(bottomRow);
+  panel.appendChild(stateLine);
+
+  return panel;
 }
 
 registerWidget('universal_http', {
@@ -9742,6 +10077,9 @@ registerWidget('universal_http', {
     wrap.appendChild(actionPanel);
     // v23：增强项在两种模式下都可见（动作模式同样用顶部主请求作为状态源）
     wrap.appendChild(enhancePanel);
+    // v26：配置整份复制 / 粘贴覆写（不区分模式，两种模式下都能用）
+    wrap.appendChild(formField('配置复制与粘贴', buildHttpConfigTransfer(widget, cfg, ctx),
+      '「复制当前配置」不含卡片的 id / 坐标 / 尺寸，贴到另一张卡片也不会破坏它的布局。'));
     syncPanels();
 
     return wrap;
@@ -11248,18 +11586,60 @@ function buildWeatherDetailUrl(cfg, payload) {
 }
 
 /**
- * v25：趋势对比范围。0 = 关闭，3 / 7 / 15 = 前后各 1 / 3 / 7 天。
- * 旧配置没有该字段时按默认 7 天。定义在模块级：卡片渲染与参数设置编辑器共用。
+ * v26：趋势折线图的显示窗口。
+ *   返回 { show, past, future }：
+ *     show   —— 是否绘制（false 时整块不占高度）
+ *     past   —— 今日之前回溯几天（0~7）
+ *     future —— 今日之后展望几天（0~7，含今日在内共 future+1 个点）
+ *
+ * 向下兼容 v25 的旧字段 trendRange（0/3/7/15，前后对称）：
+ *   0  → 关闭；3 → 前 1 后 1；7 → 前 3 后 3；15 → 前 7 后 7；字段缺失 → 默认前 3 后 3。
+ * 一旦配置里出现新字段 trendShow，旧 trendRange 立即失效（新字段优先）。
+ * 定义在模块级：卡片渲染与参数设置编辑器共用。
  */
-function trendRangeOf(target) {
+const TREND_PAST_MAX = 7;
+const TREND_FUTURE_MAX = 7;
+const TREND_DEFAULT_PAST = 3;
+const TREND_DEFAULT_FUTURE = 3;
+
+function trendWindowOf(target) {
   const cfg = target && target.config ? target.config : {};
-  const raw = cfg.trendRange;
-  if (raw === undefined || raw === null || raw === '') return 7;
-  const num = Number(raw);
-  if (!Number.isFinite(num) || num <= 0) return 0;
-  if (num <= 3) return 3;
-  if (num <= 7) return 7;
-  return 15;
+
+  /** 夹到 [0, max] 的整数；非数字返回 fallback。 */
+  function clampDays(value, max, fallback) {
+    if (value === undefined || value === null || value === '') return fallback;
+    const num = Number(value);
+    if (!Number.isFinite(num)) return fallback;
+    return Math.min(max, Math.max(0, Math.round(num)));
+  }
+
+  // 旧字段映射：仅在配置里完全没写过新字段时生效
+  const hasNew = cfg.trendShow !== undefined || cfg.trendPastDays !== undefined || cfg.trendFutureDays !== undefined;
+  if (!hasNew) {
+    const legacy = cfg.trendRange;
+    if (legacy === undefined || legacy === null || legacy === '') {
+      return { show: true, past: TREND_DEFAULT_PAST, future: TREND_DEFAULT_FUTURE };
+    }
+    const num = Number(legacy);
+    if (!Number.isFinite(num) || num <= 0) return { show: false, past: 0, future: 0 };
+    if (num <= 3) return { show: true, past: 1, future: 1 };
+    if (num <= 7) return { show: true, past: 3, future: 3 };
+    return { show: true, past: 7, future: 7 };
+  }
+
+  const show = cfg.trendShow !== false;
+  const past = clampDays(cfg.trendPastDays, TREND_PAST_MAX, TREND_DEFAULT_PAST);
+  const future = clampDays(cfg.trendFutureDays, TREND_FUTURE_MAX, TREND_DEFAULT_FUTURE);
+  // 两侧都是 0 时没有任何曲线可画，等同于关闭
+  if (!past && !future) return { show: false, past: 0, future: 0 };
+  return { show: show, past: past, future: future };
+}
+
+/** v25 兼容包装：旧调用点仍按「对称总天数」理解，内部转到新窗口。 */
+function trendRangeOf(target) {
+  const win = trendWindowOf(target);
+  if (!win.show) return 0;
+  return (win.past + win.future) > 7 ? 15 : (win.past + win.future) > 3 ? 7 : 3;
 }
 
 registerWidget('weather', {
@@ -11434,15 +11814,19 @@ registerWidget('weather', {
      * v25：趋势折线图的容器高度。
      * 只吃「其他区块排完之后剩下的高度」：够一行温度数字 + 一行日期才显示，
      * 否则整块隐藏 —— 因此矮卡片永远不会被撑出内部滚动条。
+     * v26：窗口改由 trendWindowOf() 给出，两侧天数可以不对称。
      */
     function layoutTrend() {
       if (!trendEl) return;
-      const range = trendRangeOf(widget);
+      const win = trendWindowOf(widget);
       const data = lastPayload && lastPayload.trend ? lastPayload.trend : null;
       const pastAll = data && Array.isArray(data.past) ? data.past : [];
       const futureAll = data && Array.isArray(data.forecast) ? data.forecast : [];
-      // 关掉 / 旧缓存没有 trend / 一侧完全没有数据（今日无法居中）→ 不画
-      if (!range || pastAll.length < 1 || futureAll.length < 2) {
+      // v26：窗口两侧可以不对称（如「前 3 后 7」），任一侧为 0 都合法。
+      // 但必须至少有 2 个点才画得出线（futureAll[0] 固定是今日）。
+      const back = Math.min(win.past, pastAll.length);
+      const ahead = Math.min(win.future, Math.max(0, futureAll.length - 1));
+      if (!win.show || !futureAll.length || back + ahead < 1) {
         trendEl.hidden = true;
         return;
       }
@@ -11471,17 +11855,18 @@ registerWidget('weather', {
       }
       trendEl.hidden = false;
       trendEl.style.height = Math.round(Math.min(avail, 168 * scale)) + 'px';
-      drawTrend(range);
+      drawTrend();
     }
 
     /**
      * v25：原生 SVG 绘制「过去 – 今日 – 未来」温度趋势。
      *   - 主线取日最高温；过去段同色但半透明，未来段为主线；
-     *   - 今日节点高亮圆点 + 垂直虚线，永远落在画布正中央；
-     *   - 未来段每日标注紧凑温度数字与极简日期（日号），点太密时隔点标注；
+     *   - 今日节点高亮圆点 + 垂直虚线，标出过去与未来的分界；
+     *   - 各点按总点数（过去 + 今日 + 未来）在可用宽度内等距排布，
+     *     两侧天数不对称时曲线自然铺开，标签密度按真实点距自适应；
      *   - 未来段用日最高 / 最低温之间的淡色区间带交代温差。
      */
-    function drawTrend(range) {
+    function drawTrend() {
       if (!trendEl) return;
       const data = lastPayload && lastPayload.trend ? lastPayload.trend : null;
       if (!data) return;
@@ -11489,19 +11874,23 @@ registerWidget('weather', {
       const height = Math.round(trendEl.clientHeight);
       if (width < 80 || height < 40) return;
 
-      const half = Math.floor(range / 2);
-      const pastAll = Array.isArray(data.past) ? data.past : [];
-      const futureAll = Array.isArray(data.forecast) ? data.forecast : [];
-      // 两侧取同样多的天数，今日才会精确居中；数据不足时一起收窄
-      const back = Math.min(half, pastAll.length);
-      const ahead = Math.min(half, Math.max(0, futureAll.length - 1));
-      const span = Math.min(back, ahead);
-      if (span < 1) {
+      const win = trendWindowOf(widget);
+      if (!win.show) {
         trendEl.hidden = true;
         return;
       }
-      const past = pastAll.slice(pastAll.length - span);
-      const future = futureAll.slice(0, span + 1);
+      const pastAll = Array.isArray(data.past) ? data.past : [];
+      const futureAll = Array.isArray(data.forecast) ? data.forecast : [];
+      // v26：两侧各取各的天数，数据不足的一侧自然收窄，另一侧不受牵连
+      const back = Math.min(win.past, pastAll.length);
+      const ahead = Math.min(win.future, Math.max(0, futureAll.length - 1));
+      if (back + ahead < 1) {
+        trendEl.hidden = true;
+        return;
+      }
+      // back 为 0 时不能用 slice(-0)（等价 slice(0)，会把整段过去都取回来）
+      const past = back > 0 ? pastAll.slice(pastAll.length - back) : [];
+      const future = futureAll.slice(0, ahead + 1);
       const series = past.concat(future);
       const todayIndex = past.length;
 
@@ -11593,8 +11982,11 @@ registerWidget('weather', {
       }
 
       // ---- 过去段：柔和半透明，末端连到今日点；未来段：主线 ----
-      const pastLine = smoothPath(highPoints.slice(0, todayIndex + 1));
-      if (pastLine) svg.appendChild(make('path', { d: pastLine, class: 'wx-trend-past' }));
+      // v26：过去天数可以为 0（如「前 0 后 7」），此时只有今日一个点，退化成点不画线
+      if (todayIndex > 0) {
+        const pastLine = smoothPath(highPoints.slice(0, todayIndex + 1));
+        if (pastLine) svg.appendChild(make('path', { d: pastLine, class: 'wx-trend-past' }));
+      }
       const futureLine = smoothPath(highPoints.slice(todayIndex));
       if (futureLine) svg.appendChild(make('path', { d: futureLine, class: 'wx-trend-future' }));
 
@@ -11624,6 +12016,12 @@ registerWidget('weather', {
       const labelStep = Math.max(1, Math.ceil(20 / Math.max(1, gapX)));
       // 带星期的「7 周一」约 27px 宽，点距不够时退回只写日号
       const showWeekday = gapX >= 30;
+      // v26：窗口贴边时（前 0 / 后 0）端点居中会溢出画布，靠左右边界改锚点向外对齐
+      const anchorOf = function (x) {
+        if (x <= padX + 2) return 'start';
+        if (x >= width - padX - 2) return 'end';
+        return 'middle';
+      };
 
       // ---- 温度数字：未来段每点上方；点数过密时隔点标注 ----
       future.forEach(function (day, offset) {
@@ -11634,7 +12032,7 @@ registerWidget('weather', {
         const text = make('text', {
           x: pt.x.toFixed(1),
           y: String(Math.max(9, pt.y - (isToday ? 7 : 5.5))),
-          'text-anchor': 'middle',
+          'text-anchor': anchorOf(pt.x),
           class: 'wx-trend-temp' + (isToday ? ' is-today' : '')
         });
         text.textContent = String(Math.round(day.max)) + '°';
@@ -11661,7 +12059,7 @@ registerWidget('weather', {
         const text = make('text', {
           x: pt.x.toFixed(1),
           y: String(height - 3),
-          'text-anchor': 'middle',
+          'text-anchor': anchorOf(pt.x),
           class: 'wx-trend-date' + (isToday ? ' is-today' : '')
         });
         text.textContent = label;
@@ -11982,29 +12380,83 @@ registerWidget('weather', {
     wrap.appendChild(formField('城市名跳转地址', linkInput,
       '点天气卡上的城市名会打开这个页面。可用占位符 {city} / {lat} / {lon}，例如 weather.com 的十天预报页。留空则用默认值。'));
 
-    // v25：温度趋势对比范围。卡片够高时在底部画「过去 – 今日 – 未来」折线图；
-    // 0 = 关闭，图表不绘制也不占高度。
-    const trendSelect = el('select', 'input');
-    [['0', '关闭'],
-      ['3', '3 天（前 1 后 1）'],
-      ['7', '7 天（前 3 后 3，默认）'],
-      ['15', '15 天（前 7 后 7）']
-    ].forEach(function (pair) {
-      const option = el('option', null, pair[1]);
-      option.value = pair[0];
-      trendSelect.appendChild(option);
-    });
-    const trendNow = trendRangeOf(widget);
-    trendSelect.value = String(trendNow);
-    trendSelect.addEventListener('change', function () {
-      const value = Number(trendSelect.value) || 0;
-      // 0 必须显式写入：字段缺失时 trendRangeOf 会退回默认 7 天，直接 delete 会让「关闭」失效
-      cfg.trendRange = value;
-      // 范围只影响本卡渲染，重绘走组件自己的 update 通道
+    // v26：温度趋势窗口。开关 + 过去 / 未来两个独立天数，支持「前 3 后 7」这类非对称组合。
+    // 旧版固定范围字段 trendRange 由 trendWindowOf() 自动映射；用户不改动时保持旧配置原样。
+    const trendWin = trendWindowOf(widget);
+
+    const trendShowInput = el('input');
+    trendShowInput.type = 'checkbox';
+    trendShowInput.checked = trendWin.show;
+
+    const trendPastInput = el('input', 'input');
+    trendPastInput.type = 'number';
+    trendPastInput.min = '0';
+    trendPastInput.max = String(TREND_PAST_MAX);
+    trendPastInput.step = '1';
+    trendPastInput.value = String(trendWin.past);
+    trendPastInput.disabled = !trendWin.show;
+
+    const trendFutureInput = el('input', 'input');
+    trendFutureInput.type = 'number';
+    trendFutureInput.min = '0';
+    trendFutureInput.max = String(TREND_FUTURE_MAX);
+    trendFutureInput.step = '1';
+    trendFutureInput.value = String(trendWin.future);
+    trendFutureInput.disabled = !trendWin.show;
+
+    /**
+     * 把两个输入框夹到 [0, max] 后写回配置，并清掉旧 trendRange，
+     * 否则新旧两套字段会并存（新字段优先，但旧值留着容易误导）。
+     */
+    function commitTrendWindow() {
+      const past = Math.min(TREND_PAST_MAX, Math.max(0, Math.round(Number(trendPastInput.value) || 0)));
+      const future = Math.min(TREND_FUTURE_MAX, Math.max(0, Math.round(Number(trendFutureInput.value) || 0)));
+      cfg.trendPastDays = past;
+      cfg.trendFutureDays = future;
+      delete cfg.trendRange;
       ctx.notifyChange();
+    }
+
+    trendShowInput.addEventListener('change', function () {
+      cfg.trendShow = trendShowInput.checked;
+      trendPastInput.disabled = !trendShowInput.checked;
+      trendFutureInput.disabled = !trendShowInput.checked;
+      if (trendShowInput.checked) {
+        // 从关闭切回显示：把当前（或默认）天数显式落到新字段，旧 trendRange 才真正失效
+        commitTrendWindow();
+      } else {
+        delete cfg.trendRange;
+        ctx.notifyChange();
+      }
     });
-    wrap.appendChild(formField('温度趋势对比范围', trendSelect,
-      '在卡片底部画一条「过去 – 今日 – 未来」最高温折线，今日居中并高亮。卡片太矮时自动隐藏，不会出现内部滚动条。'));
+
+    // input：拖数字 / 键入时即时重排折线图，但不回写输入框，避免光标被顶走
+    trendPastInput.addEventListener('input', commitTrendWindow);
+    trendFutureInput.addEventListener('input', commitTrendWindow);
+    // change：失焦或回车时把越界值规整成合法整数（如 99 → 7、空 → 0）
+    trendPastInput.addEventListener('change', function () {
+      commitTrendWindow();
+      trendPastInput.value = String(Number(cfg.trendPastDays));
+    });
+    trendFutureInput.addEventListener('change', function () {
+      commitTrendWindow();
+      trendFutureInput.value = String(Number(cfg.trendFutureDays));
+    });
+
+    const trendDaysRow = el('div', 'wx-trend-days');
+    const trendPastLabel = el('label');
+    trendPastLabel.appendChild(el('span', null, '过去回溯天数（0~' + TREND_PAST_MAX + '）'));
+    trendPastLabel.appendChild(trendPastInput);
+    const trendFutureLabel = el('label');
+    trendFutureLabel.appendChild(el('span', null, '未来预报天数（0~' + TREND_FUTURE_MAX + '）'));
+    trendFutureLabel.appendChild(trendFutureInput);
+    trendDaysRow.appendChild(trendPastLabel);
+    trendDaysRow.appendChild(trendFutureLabel);
+
+    wrap.appendChild(formField('显示底部温度趋势折线', trendShowInput,
+      '在卡片底部画一条「过去 – 今日 – 未来」最高温折线，今日用高亮圆点与竖线标出分界。'));
+    wrap.appendChild(formField('趋势窗口（过去 / 未来天数）', trendDaysRow,
+      '两侧独立设置，例如「前 3 后 7」任意非对称组合。两侧都为 0 等同关闭。卡片太矮时自动隐藏，不会出现内部滚动条。'));
 
     return wrap;
   }
