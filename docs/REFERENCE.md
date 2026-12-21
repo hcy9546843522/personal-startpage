@@ -9,7 +9,7 @@
 
 自托管个人起始页与信息聚合看板。纯原生前端 + Node.js 内置模块后端，零框架、零构建、零 npm 依赖。
 
-功能上覆盖：可视化增删改卡片与 24 列网格布局、11 类组件（搜索 / 日历 / 倒计时 / B 站直播 / RSS / 天气 / 世界时钟 / 快捷导航 / 待办便签 / 万能请求 / 自定义嵌入）、按卡片配置的静默轮询刷新、全局与单卡内容缩放、随机壁纸取色、Chrome 原生书签实时同步、配置历史快照与一键撤销。
+功能上覆盖：可视化增删改卡片与 24 列网格布局、13 类组件（搜索 / 日历 / 倒计时 / B 站直播 / RSS / 天气 / 世界时钟 / 快捷导航 / 待办便签 / 万能请求 / 自定义嵌入 / 消息收件箱 / 主机状态）、按卡片配置的静默轮询刷新、全局与单卡内容缩放、随机壁纸取色、Chrome 原生书签实时同步、配置历史快照与一键撤销。
 
 配套的 Chrome 扩展还能直接**接管新标签页**（iframe 内嵌起始页，地址栏无二次跳转），并支持把书签一键「放到首页」快捷导航。
 
@@ -25,6 +25,8 @@
 | **B 站开播监控** | 关注列表在播 UP 主一次看全：头像呼吸灯 + `LIVE` 角标，按真实 `live_time` 计算已播时长，按卡片配置静默轮询刷新 |
 | **跨域穿墙代理** | `/api/proxy` 代发任意 `http(s)` 请求绕开 CORS，`/api/embed` 去掉 `X-Frame-Options` 并注入 `<base>` 让任意网页可内嵌 |
 | **万能请求 / 推送网关** | `universal_http` 组件：数据模式按点分路径取 JSON 渲染列表或指标卡；动作模式把按钮点击转发到后端脚本或 Webhook，一卡搞定自建自动化入口 |
+| **统一消息收件箱** | `notification_inbox` 组件 + `POST /api/notify`：同一个 URL 兼容 Bark 路径传参、ntfy 纯文本 + 请求头、通用 JSON / 表单三种协议，滚动保留最近 200 条；可选 `notifyToken` 写入鉴权、`messageTtlHours` 自动过期、`notifyForwardBarkUrl` 二次转发 |
+| **主机状态探针** | `system_monitor` 组件 + `GET /api/system-monitor`：原生 `node:os` + `fs.statfs` 读 CPU 差分占用 / 负载 / 内存 / 磁盘 / 运行时长，并按卡片显式登记的服务做只读连通性探针（5 秒缓存 + 并发合并） |
 | **配置历史与回滚** | 每次覆盖写配置前自动快照（保留最近 5 份），`POST /api/config/undo` 一键撤销，坏配置自动隔离为 `config.json.broken-<时间戳>` |
 | **全局 + 单卡缩放** | 全局内容缩放 85%~130%、单卡 80%~150%，两级相乘只作用于卡片内部，不影响外框布局 |
 
@@ -57,10 +59,18 @@ personal-startpage/
 │   ├── config.json               # 持久化配置
 │   ├── config.json.broken-<时间戳> # 损坏配置的自动备份（重建默认配置时留下）
 │   ├── bookmarks.json            # 书签缓存（供其它设备读取）
+│   ├── messages.json             # 消息收件箱（最新在前，滚动保留最近 200 条）
 │   ├── backups/                  # 配置历史快照（保留最近 5 份）
 │   └── favicon-cache/            # 图标磁盘缓存（上限 300 个站点）
+├── docs/
+│   ├── REFERENCE.md              # 本文：完整 API / 配置 / 交互细节
+│   └── preview.png               # README 首屏预览图
+├── .github/
+│   ├── FUNDING.yml               # 赞助按钮
+│   └── workflows/docker-publish.yml  # 打 tag / 推主分支自动构建多架构镜像
 ├── Dockerfile
 ├── docker-compose.yml
+├── LICENSE                       # MIT
 ├── .dockerignore
 └── .gitignore
 ```
@@ -139,18 +149,22 @@ docker compose up -d --build
 - **不要直接暴露到公网**。真要外网访问，请放在 Nginx / Caddy / Tailscale / WireGuard 之后，并在反代层加 Basic Auth 或 IP 白名单。
 - 只想本机用就绑回环：`node server.js --host 127.0.0.1`，或 `npm run start:local`。
 - 若放公网又不想加鉴权，至少把 `POST /api/config`、`POST /api/config/undo`、`POST /api/bookmarks` 在反代上挡掉。
-- `/api/proxy` 可代发任意 `http(s)` 请求（含私网），`/api/embed` 会转发任意网页内容——这在单机场景是功能，暴露到公网就是 SSRF 入口。
+- `/api/proxy` 可代发任意 `http(s)` 请求（私网 / 回环**默认拦截**，只放行 `global.trustedLocalHosts` 里登记的主机），`/api/embed` 会转发任意网页内容——这在单机场景是功能，暴露到公网就是 SSRF 入口。
+- `global.trustedLocalHosts` 按 `host:port` 精确登记（只写主机名则放行该主机任意端口），**不要**放宽成通配或前缀匹配。
 - B 站 Cookie 明文存在 `data/config.json` 里，`GET /api/config` 只回掩码（`••••••` + 末 4 位）。别把 `data/` 提交到公开仓库（已在 `.gitignore` / `.dockerignore` 中排除）。
 - `/api/wallpaper/random` 的自定义 `api` 参数与 `/api/wallpaper/image` 的 `url` 都会拒绝本机与私网地址（返回 `403`），避免图片代理被当成内网探测工具；`/api/bilibili/avatar` 只放行 `*.hdslb.com`。
 - `/api/favicon` 反过来**允许**内网地址（这是刻意设计，用来抓自托管服务的图标），抓取超时 2.5 秒。
+- `global.bilibiliCookie`、`global.notifyToken`、`global.secrets` 在 `GET /api/config` 中都返回掩码，前端把掩码原样回传表示「不修改」；掩码策略分两档：Cookie 是「`••••••` + 末 4 位」，`notifyToken` 与 `secrets` 是「`••••••` + 末 2 位」，长度 ≤ 8 的串一律只留 `••••••` 前缀。`{{SECRET_KEY}}` 占位符只在服务端展开，明文不进前端与日志。
+- 设置 `global.notifyToken` 后，消息收件箱的**写入**必须带 `?token=` 或 `Authorization: Bearer <token>`（也认 `X-Notify-Token` 头）。**读列表、标记已读、清空都不校验 token**（前端页面的快捷已读因此无需令牌；要严格隔离请在反代层挡 `/api/notify/read` 与 `DELETE /api/notify`）。
+- `/api/system-monitor` 的探针目标只来自配置里 `system_monitor` 卡片显式登记的 `services`，属于用户自建白名单、不做私网拦截 —— 公网部署前请自行评估这份名单等同「允许被访问的内网地址」。
 
 ## API
 
-所有接口都没有鉴权，`Content-Type` 为 JSON 的响应统一带 `charset=utf-8`。
+除 `/api/notify` 的**写入**可选用 `global.notifyToken` 保护外，所有接口都没有鉴权（不是登录态，别当认证用）；`Content-Type` 为 JSON 的响应统一带 `charset=utf-8`。
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `GET` | `/api/config` | 读完整配置（Cookie 已掩码） |
+| `GET` | `/api/config` | 读完整配置（Cookie / `notifyToken` / `secrets` 已掩码） |
 | `POST` | `/api/config` | 整体覆盖写配置（带结构校验 + 快照 + 原子写） |
 | `POST` | `/api/config/undo` | 回滚到最近一份快照 |
 | `GET` / `POST` | `/api/bookmarks` | 读书签缓存 / 接收扩展推送的书签树 |
@@ -163,6 +177,8 @@ docker compose up -d --build
 | `GET` | `/api/wallpaper/random` | 取一张随机壁纸的外链 |
 | `GET` | `/api/wallpaper/image` | 把远程图片代理成同源资源 |
 | `GET` | `/api/favicon` | 抓取并缓存网站高清图标 |
+| `GET` / `HEAD` / `POST` / `DELETE` | `/api/notify`（及 `/api/notify/<topic>`） | 消息收件箱：读列表 / 写消息 / 清空；`POST /api/notify/read` 标已读 |
+| `GET` / `HEAD` | `/api/system-monitor` | 宿主机指标 + 配置内服务探针（5 秒缓存） |
 | `GET` | `/favicon.ico` | 固定 `204`，避免浏览器 404 |
 
 未定义的 `/api/` 路径返回 `404 {"error":"接口不存在：…"}`。
@@ -272,7 +288,8 @@ curl -X POST http://127.0.0.1:8090/api/proxy \
 - `body` 可以是字符串（原样发送）或对象（序列化成 JSON）；`GET` 忽略 body。
 - 成功返回 `{ ok, status, contentType, method, data }`，`data` 为自动解析后的 JSON 或原文文本。
 - 上游超时 12 秒、连接失败、响应超过 2 MB 时返回 `ok: false` 与 `error`（注意：这类失败仍是 HTTP `200`，靠 `ok` 字段判断）。
-- 不限制目标地址，内网 / 回环地址也能代理（动作模式打内网脚本就是靠这个）。
+- **私网 / 回环地址默认拦截**：`localhost`、`.local`、`.lan`、`127.*`、`10.*`、`192.168.*`、`172.16~31.*`、`169.254.*`、`::1`、`fc00::/7`、`fe80::/10` 一律返回 `ok:false` 与「不允许访问本机或私网地址」。唯一放行通道是 `global.trustedLocalHosts`：按 `host:port` 精确匹配，只写 `host` 则放行该主机任意端口（**不支持通配 / 前缀匹配**）。
+- 请求头 / Body 里的 `{{KEY}}` 会在服务端替换成 `global.secrets[KEY]`，真值不下发前端、不写日志。
 
 动作模式示例（点按钮重启内网服务）：
 
@@ -354,6 +371,92 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 - 缓存两层：内存 7 天 + `data/favicon-cache/` 磁盘缓存（按 origin 哈希命名，上限 300 项）；同一站点的并发请求会合并为一次抓取，抓取并发上限 4。
 - 响应头带 `Cache-Control: public, max-age=604800`，浏览器侧同周复用。
 
+### GET / HEAD / POST / DELETE /api/notify
+
+统一消息收件箱（`notification_inbox` 卡片的数据源）。写入端只认这一个地址，服务端自动识别 Bark / ntfy / 通用 JSON 与表单三种协议，落盘到 `data/messages.json`。
+
+```bash
+# 读：只看某频道的未读，最多 20 条
+curl "http://127.0.0.1:8090/api/notify?topic=nas&unread=1&limit=20"
+# 写：通用 JSON
+curl -X POST http://127.0.0.1:8090/api/notify \
+  -H "Content-Type: application/json" \
+  -d '{"title":"备份完成","body":"数据库已同步","level":"success","topic":"nas"}'
+# 标已读：该频道全部
+curl -X POST http://127.0.0.1:8090/api/notify/read \
+  -H "Content-Type: application/json" -d '{"topic":"nas"}'
+# 清空：只清该频道（不带 topic 则整箱清空）
+curl -X DELETE "http://127.0.0.1:8090/api/notify/nas"
+```
+
+**读取（`GET` / `HEAD`）**
+
+- 路径可带频道：`/api/notify/<topic>`；也可用 `?topic=`，路径优先。
+- `unread=1` 只回未读；`limit` 范围 1 ~ 200，缺省 200（注意缺省时不能被 `Number(null) === 0` 截成 1 条）。
+- 返回 `{ ok: true, total, unread, items: [...] }`，`items` 按时间倒序，单条字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | UUID（上游显式传入则沿用，最多 64 字符） |
+| `topic` | 频道，最长 60，缺省 `default` |
+| `title` / `body` | 标题最长 200、正文最长 4000，二者皆空的消息直接拒收 |
+| `url` | 可选，**只接受 http(s)**，最长 2048；卡片里点标题会跳过去 |
+| `level` | 收敛为 `info` / `success` / `warning` / `error` 四档，决定配色 |
+| `read` | 布尔 |
+| `createdAt` | ISO 时间字符串 |
+
+- 若配置了 `global.messageTtlHours > 0`，读取前会先按 TTL 清掉过期消息（仅在真的删掉条目时才写盘）。
+
+**写入（`POST`）**
+
+- 解析优先级：**路径段 > JSON 字段 > 表单 / 纯文本 > 请求头 > query 参数**。
+- Bark 风格路径传参：`POST /api/notify/<topic>/<title>/<body...>`（后续路径段用 `/` 拼回正文）。
+- JSON / 表单字段候选：`topic|channel|group|tag`、`title|subject|header|name`、`message|body|content|text|desp|description`、`url|link`、`level|priority`；`Content-Type: application/x-www-form-urlencoded` 同样支持。
+- ntfy 风格：`POST /api/notify/<topic>` + 纯文本 Body，标题放 `Title` 头、优先级放 `Priority` 头。
+- 成功返回 `{ ok: true, id, total }`；标题与正文都为空返回 `400`；写盘失败返回 `500`。
+- 滚动保留最近 **200 条**，超出的最旧消息被丢弃。
+- 配置了 `global.notifyForwardBarkUrl` 时，写入成功后异步转发一份（8 秒超时，失败只记日志，不影响本地落库）。
+
+**鉴权**
+
+- 仅当 `global.notifyToken` 非空时生效，且**只拦写入**（`POST /api/notify` 与 `/api/notify/<topic>`）；`GET` / `HEAD` 列表、`POST /api/notify/read` 标记已读、`DELETE` 清空都**不校验 token**。要严格隔离请在反代层挡掉后两者。
+- 令牌可放在 `?token=`、`Authorization: Bearer <token>` 或 `X-Notify-Token` 头，任一命中即可；不匹配返回 `401 { ok:false, error:"notifyToken 校验失败" }`。
+
+**标记已读（`POST /api/notify/read`）**
+
+- 请求体可省略或为空 → 全部标记已读。
+- 也接受 JSON：`{ "all": true }`、`{ "topic": "nas" }`、`{ "ids": ["<id>", ...] }`；既没 `topic` 也没 `ids` 时等价于全部已读。
+- 请求体不是 JSON 对象返回 `400`；成功返回与读取同结构的 `{ ok, total, unread, items }`。
+
+**清空（`DELETE`）**
+
+- `/api/notify/<topic>` 只清该频道，`/api/notify` 清整箱；返回清空后的摘要。
+
+其它方法返回 `405`（`Allow: GET, HEAD, POST, DELETE`）。写盘走独立的串行队列（读-改-写不互相覆盖）+ 原子写（临时文件 + fsync + rename），并发的多条推送不会丢消息。
+
+### GET /api/system-monitor
+
+宿主机与服务在线探针，只读，供 `system_monitor` 卡片使用。
+
+```bash
+curl http://127.0.0.1:8090/api/system-monitor
+```
+
+- 仅接受 `GET` / `HEAD`，其它方法返回 `405`。
+- 返回 `{ ok, at, host, services, cached }`：
+  - `host.platform` / `host.release` / `host.uptimeSec` / `host.cores`；
+  - `host.loadavg`：`one` / `five` / `fifteen` 与 `perCore`；
+  - `host.cpuUsage`：`os.cpus()` 两次采样的 idle/total 差分，首次调用会先等 220ms 建立基线，取不到时为 `null`；
+  - `host.memory`：`total` / `used` / `free` / `usedPercent`（单位字节）；
+  - `host.disk`：`mount` / `total` / `used` / `free` / `usedPercent`，优先 `data/` 所在分区，`fs.statfs` 不可用时退回根分区，全部失败为 `null`；
+  - `services[]`：每项 `{ name, url, online, status, latencyMs, error }`，`online` 判定为 `status < 400`。
+- **服务列表只来自配置**：汇总所有 `system_monitor` 卡片的 `config.services`，去重后最多 **24** 条；探针地址必须是 http(s)。
+- 单个探针超时 **3.5 秒**，只读取连通性 / 状态码 / 耗时，响应正文读完立刻丢弃，不缓存内容。
+- 整体结果缓存 **5 秒**（`SYSTEM_MONITOR_TTL_MS`）并做并发合并：多张卡片 / 多个标签页同时轮询也只真实采集一轮，命中缓存时带 `cached: true`。
+- 采集异常返回 `500 { ok:false, error }`；配置读不出来时按「无服务」继续返回主机指标。
+
+> 探针地址是用户在卡片里显式登记的白名单，因此**不受** `/api/proxy` 的私网拦截限制（这是刻意设计：监控内网服务本就靠它）。反过来说，这份名单等同「允许服务器访问的内网地址」，公网部署前请自行评估。
+
 ### GET /favicon.ico
 
 直接返回 `204 No Content`，消除浏览器每次访问产生的 404 日志。
@@ -376,7 +479,12 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
   },
   "global": {
     "bilibiliCookie": "",
-    "bilibiliRefreshSec": 120
+    "bilibiliRefreshSec": 120,
+    "notifyToken": "",
+    "notifyForwardBarkUrl": "",
+    "trustedLocalHosts": [],
+    "secrets": {},
+    "messageTtlHours": 0
   },
   "widgets": [
     { "id": "w_search", "type": "search", "title": "搜索", "x": 1, "y": 1, "w": 24, "h": 3, "config": { "engineId": "google", "placeholder": "" } },
@@ -405,8 +513,14 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 - `settings.background.tint`：布尔，是否允许壁纸取色覆盖主题色。
 - `searchEngines[]`：至少 1 个、最多 30 个；`url` 必须是 http(s) 且包含 `{q}`；`shortcut` 最长 16；`id` 不可重复。
 - `widgets[]`：最多 60 个；`x` / `y` 为网格坐标（`x` 1~24，且 `x + w - 1` 不超过 24），`w` 为 1~24 列，`h` 为 1~32 行（每行 24px）；`id` 不可重复。旧配置的 `colSpan`（1/2）会自动映射为 `w = 12 / 24`。
-- `global.bilibiliCookie`：字符串，最长 4096，默认空。`GET /api/config` 只回传掩码（保留前若干位 + `hasCookie` / `hasSessData` 布尔），前端把掩码原样提交回来时服务端保留原值不覆盖。
+- `global.bilibiliCookie`：字符串，最长 4096，默认空。`GET /api/config` 只回传掩码（`••••••` + 末 4 位，长度 ≤ 8 时只留前缀）+ `hasCookie` / `hasSessData` 布尔，前端把掩码原样提交回来时服务端保留原值不覆盖。
 - `global.bilibiliRefreshSec`：30 ~ 3600 的整数，默认 120，**仅控制服务端 B 站缓存时长**；前端轮询间隔由各卡片自己的 `refreshSec` 决定（见下节）。
+- `global.notifyToken`：字符串，最长 128，默认空（= 收件箱写入不鉴权）。`GET /api/config` 回掩码（`••••••` + 末 2 位，长度 ≤ 8 时只留前缀）+ `hasNotifyToken` 布尔；前端回传掩码即视为不修改。
+- `global.notifyForwardBarkUrl`：字符串，最长 2048，默认空；非空必须是 http(s)，否则校验失败。写入消息后异步转发一份到该 Bark，失败只记日志。
+- `global.messageTtlHours`：`0 ~ 8760` 的整数（小时），默认 0 = 永不过期；超期消息在下次读取收件箱时被清理。
+- `global.trustedLocalHosts`：字符串数组，最多 50 项，默认 `[]`。元素只接受 `host` 或 `host:port`（会转小写、去尾部 `/`，非法写法静默丢弃）；是 `/api/proxy` 访问私网 / 回环地址的唯一放行通道。
+- `global.secrets`：对象，最多 50 个键，键名限 `[A-Za-z0-9_]{1,64}`，值最长 4096。下发前端前全部掩码，`{{KEY}}` 只在服务端 `handleProxy` 里展开。
+- `global` 段是**白名单校验**：不在上述 7 个键内的字段会被直接删除，不会被持久化（前端回传的 `hasCookie` 等辅助字段因此不会落盘）。
 
 ### 各组件 config 字段
 
@@ -416,15 +530,24 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 | `countdown` | `displayMode`（`compact` / `grid` / `detailed`）、`events[]`（最多 50 个）：`id` / `name` / `target`（`YYYY-MM-DDTHH:mm`）/ `direction`（`down` 默认倒数 / `up` 正计时） |
 | `calendar` | `days`：`{ "YYYY-MM-DD": [{ id, text, done }] }`，单日最多 50 条、总计最多 2000 条；`text` 最长 200 |
 | `bilibili_live` | `refreshSec`（默认 60，0 = 关闭）、`layoutMode`（`auto` 智能连续自适应 / `pill` 强制单行胶囊 / `list` 强制详细列表，缺省 `auto`；旧值 `compact`→`pill`、`detail`→`list` 自动兼容） |
-| `custom_embed` | `mode`（`iframe` / `json`）、`iframeUrl`、`height`（120~2000）、`useEmbedProxy`、`apiUrl`、`arrayPath`、`titleField`、`subtitleField`、`linkField`、`refreshSec`（15~3600） |
+| `custom_embed` | `mode`（`iframe` / `json`）、`iframeUrl`、`height`（120~2000）、`useEmbedProxy`、`apiUrl`、`arrayPath`、`titleField`、`subtitleField`、`linkField`、`refreshSec`（15~3600）。**JSON 模式显示项（v24，均可选）**：`layout`（`auto` 缺省自适应 / `grid` 强制多列 / `single` 强制单列）、`compactSplit`（布尔，默认 `true`：标题与数值分左右两列拆开显示）、`enableCopy`（布尔，默认 `true`：点条目复制其文本） |
 | `rss_feed` | `url`、`limit`（1~50）、`refreshSec`（默认 900，0 = 关闭） |
 | `world_clock` | `cities[]`：`name` / `tz`（IANA 时区） |
-| `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]`。**交互输入变量（v27，无需额外配置）**：`url` / `headers` / `body` 里可写 `{{input}}`、`{{input:输入小时数}}`、`{{input * 3600}}`、`{{input + 1}}`，点击按钮时先弹内联输入条，代入后按四则运算（仅 `+ - * /` 与括号，非 eval）再发请求 |
+| `universal_http` | **数据模式**：`mode`（`data` / `action`）、`url`、`method`、`headersText`、`bodyText`、`arrayPath`、`display`（`list` 列表 / `metrics` 指标卡）、`titleField`、`valueField`、`labelField`、`linkField`、`pollSec`（默认 0 = 仅手动）、`kpis[]`（最多 2 项，每项 `label`（≤24）/ `path`（点分路径，≤200）/ `unit`（≤16））、`badges[]`（语义化状态徽章，最多 6 条渲染 3 条，每项 `path` / `op`（`>=` `>` `<=` `<` `==` `!=` `contains`，非法退回 `==`）/ `value`（≤40）/ `label`（≤32）/ `tone`（`` `ok` `warn` `danger` `info`，空 = 默认色））、`refreshAfterAction`（布尔，默认 `true`：动作成功后自动回读主请求刷新 KPI / 徽章）。**动作模式**：`actions[]`，每项含 `id` / `label`（最长 30）/ `color` / `method` / `url` / `headers` / `body` / `extractPath`（最长 200）。旧版单条 `url` / `method` / `headersText` / `bodyText` / `actionLabel` 会自动迁移成 `actions[0]`。**交互输入变量（v27，无需额外配置）**：`url` / `headers` / `body` 里可写 `{{input}}`、`{{input:输入小时数}}`、`{{input * 3600}}`、`{{input + 1}}`，点击按钮时先弹内联输入条，代入后按四则运算（仅 `+ - * /` 与括号，非 eval）再发请求 |
 | `quick_links` | `items[]`（最多 60 个）：`id` / `kind`（`link` / `folder`）/ `name`（最长 40）/ `url` / `icon` / `bgColor` / `children[]`（每个文件夹最多 60 个） |
 | `todo_memo` | `items[]`（最多 200 条）：`id` / `text`（最长 200）/ `done` / `createdAt`；`memo`（最长 4000） |
 | `weather` | `city`（最长 40）、`refreshSec`（默认 1200，0 = 关闭）。**温度趋势折线（v26）**：`trendShow`（布尔，默认 `true`）、`trendPastDays`（0~7，默认 3）、`trendFutureDays`（0~7，默认 3），支持「前 3 后 7」任意非对称；旧字段 `trendRange`（0 关闭 / 3 / 7 / 15）仍兼容 —— 旧值 0 映射为关闭，3/7/15 映射为两侧各 1/3/7 天，一旦出现任一 v26 字段即失效 |
+| `notification_inbox` | `refreshSec`（默认 60，0 = 关闭）、`displayMode`（`auto` 缺省，按卡片档位自动切换：`xs` 微缩卡 = 未读数 + 最新一条摘要、`sm` 矮卡 = 跑马灯、`md`/`lg` = 紧凑列表；也可强制 `list` 紧凑列表 / `ticker` 跑马灯 / `badge` 纯未读角标）、`alert`（布尔，默认 `true`：新消息在右上角滑入提示条）。消息数据本身来自 `/api/notify`，不在卡片 config 里 |
+| `system_monitor` | `services[]`（最多 24 项）：每项为 `{ name, url }` 或裸 URL 字符串，`url` 必须是 http(s)，`name` 最长 40、留空则用 URL；多张卡片的服务会汇总去重。`refreshSec`（5 ~ 3600，默认 30） |
 
 所有组件都支持可选的 `contentScale`（`0.8 ~ 1.5`），与全局缩放相乘生效，缺省按 1.0。
+
+### 配置导出与导入（全局设置 → 备份与数据）
+
+- **导出**：把当前配置下载成 `config.json`，文件名固定便于再导入。下载内容里的 `global.bilibiliCookie` 换成「`••••••` + 末 4 位」、`global.notifyToken` 与 `global.secrets[*]` 换成「`••••••` + 末 2 位」，长度 ≤ 8 的串则只输出 `••••••` 前缀（不暴露任何明文字符）；同时剔除 `hasCookie` / `hasSessData` / `hasNotifyToken` 这类纯渲染辅助字段——**下载文件里永远不含明文凭据**。
+- **导入**：既可以选本地 JSON 文件，也可以直接把整份 JSON 粘进文本框再点「导入粘贴的配置」，两条路径等价。导入前会二次确认，因为它**整体覆盖**当前配置（卡片、设置与日程）。
+- **掩码不被覆盖**：导入文本里的掩码占位符会被统一过滤——本机已有该字段就沿用本机值（同为掩码，提交后服务端按「掩码 = 不修改」回填真实凭据），本机没有就删掉，绝不写入空掩码。所以「导出 → 改名 → 导入」不会把另一台实例的凭据冲掉。
+- **恢复推荐布局**：同一页「布局」区里的按钮，按 `RECOMMENDED_LAYOUT` 重排所有卡片的 `x/y/w/h`（同类多张卡第一张占推荐位、其余顺次下排），只动摆放，不改任何卡片内容。
 
 ## 静默刷新
 
@@ -436,8 +559,10 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 | `weather` | 1200 秒（20 分钟） | `refreshSec = 0` |
 | `rss_feed` | 900 秒（15 分钟） | `refreshSec = 0` |
 | `universal_http`（数据模式） | 0（仅手动） | 默认即关闭，`pollSec > 0` 开启 |
+| `notification_inbox` | 60 秒 | `refreshSec = 0` |
+| `system_monitor` | 30 秒 | `refreshSec = 0`（允许范围 5 ~ 3600） |
 
-间隔在每张卡片的「参数设置」里改，允许范围 10 ~ 86400 秒，0 表示关闭；动作模式下不轮询。
+间隔在每张卡片的「参数设置」里改，0 表示关闭；动作模式下不轮询。统一调度器的合法区间是 **10 ~ 86400 秒**（`SILENT_REFRESH_MIN` / `SILENT_REFRESH_MAX`，手填 1 秒会被抬到 10 秒），但两张卡的输入框另有自己的收紧范围：`system_monitor` 是 **5 ~ 3600**，`custom_embed` 的 JSON 模式是 **15 ~ 3600**（它不走统一调度器）。
 
 调度器（`silentRefresh`）的行为：
 
@@ -463,6 +588,12 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 - **随机壁纸**：顶部栏的随机按钮调 `/api/wallpaper/random`，换图后自动取色。
 - **浏览器书签**：顶栏「书签」按钮打开浮层，支持标题 / 网址 / 文件夹搜索，`↑↓` 选择、`Enter` 打开。
 - **快捷导航文件夹**：浏览态点文件夹弹出居中浮层直接跳转子网站；编辑态同一浮层变成编辑器——点条目就地改名称 / 网址 / 图标 / 底色，条目右上角 `×` 徽章可原地删除（列表内直接删，不必进单站表单），图标可直接拖拽调整顺序（指针落在目标左 / 右半边决定插到前面还是后面），底部「+ 添加网站」。改动即时保存。
+- **消息中心浮层**：收件箱卡片的未读角标 / 「+N 条未读」/ 右上角新消息提示条都能打开它。顶部「全部 / 未读 / 已读」三态筛选 + 按频道切片的 chip、「全部已读」「清空」；正文可划选复制，按下与松开都落在遮罩才关闭（不会划词时误关）。卡片主面板只列未读，已读历史统一来这里翻。
+- **全局设置分四个标签页（v27）**：居中模态框内按「外观与壁纸 / 布局与交互 / 凭据与安全 / 备份与数据」分组，只做既有字段的场景化重组，不新增任何配置项。切标签只切显隐、不重建表单，已输入的草稿不会丢。
+- **单卡参数弹窗三段式（v27）**：第一段「卡片标题 + 内容缩放」合并成同行双列，第二段放尺寸与预设这类高频操作，第三段是组件自己返回的 `advanced`，统一收进默认折叠的「高级设置 ▸」原生 `details`——低频项因此不占首屏高度。组件 `editor()` 可返回 `{ main, advanced }`，返回裸节点则全部落在主区。
+- **万能请求卡的响应式执行区（v27）**：卡片边框盒高度 < 130px 时整卡压成单行横向条（`.is-uh-slim`，由 `resize()` 按真实高度打 class，因为 CSS 容器查询选不中容器自身）；动作按钮固定 33px 高，按容器宽度自适应 2 / 3 / 4 / 5 列。执行反馈是「零占位」的：成功只在徽章旁浮一枚胶囊（3 秒淡出），失败才贴底浮错误条，两者都不参与文档流，不会把卡片撑高。
+- **`{{input}}` 内联输入条（v27）**：动作按钮的 `url` / `headers` / `body` 里出现 `{{input}}` / `{{input:提示词}}` / `{{input * 3600}}` 时，点击先弹贴底输入条，确认后代入再发请求。算式走递归下降求值（只认 `+ - * /` 与括号，**不用 `eval`**）；提示词里不要出现这些运算符，否则会被当成算式分隔符。
+- **数值步进与显示（v28）**：`{{data.xxx + 0.5}}` 这类动态步进的操作数放开到完整浮点（含 `.5` 省略整数位的写法与科学计数法），结果统一清洗浮点尾部误差（`22.5 + 0.1` 不会吐 `22.600000000000001`）；KPI 数值同理保留有效小数位，不再被取整抹掉。
 
 ### 24 列网格与尺寸吸附
 
@@ -509,8 +640,10 @@ curl "http://127.0.0.1:8090/api/favicon?url=http://192.0.2.100:8090"   # 内网�
 | `quick_links` | 效率工具 | 网站图标网格，支持文件夹收纳、编辑态原位拖拽排序、图标留空时自动抓取高清 favicon（失败降级为首字色块）；编辑态点开文件夹可就地增删改子网站、拖拽调整子网站顺序 |
 | `todo_memo` | 效率工具 | 卡片内直接输入待办、勾选完成，附随手便签（自动保存） |
 | `world_clock` | 基础信息 | 任意多个 IANA 时区（内置北京/东京/首尔/新加坡/悉尼/迪拜/伦敦/巴黎/莫斯科/纽约/洛杉矶/圣保罗/UTC），秒级跳动，标注与本机时差 |
-| `universal_http` | 效率工具 | **数据模式**：自定义方法 / URL / Headers / Body，按点分路径取数组，渲染列表或指标卡，可设轮询。**动作模式**：可配多个按钮，点击向后端脚本或 Webhook 发请求并浮出返回状态 |
-| `custom_embed` | 效率工具 | **iframe 模式**：填任意 URL 与高度，经 `/api/embed` 穿墙代理渲染。**JSON 模式**：填接口 URL（经 `/api/proxy`）、数组路径、字段映射，渲染统一列表并按 `refreshSec` 定时刷新 |
+| `universal_http` | 效率工具 | **数据模式**：自定义方法 / URL / Headers / Body，按点分路径取数组，渲染列表或**指标卡**（`kpis` 最多 2 个主指标 + `badges` 语义化状态徽章最多同时显示 3 枚），可设轮询。**动作模式**：可配多个按钮，点击向后端脚本 / Webhook 发请求；成功只浮 3 秒胶囊（配了 `extractPath` 才回显提取值），失败才贴底浮错误条，`refreshAfterAction` 控制成功后是否自动回读主状态。`{{SECRET_KEY}}` / `{{data.xxx + 0.5}}` / `{{toggle:data.xxx}}` / `{{input}}` 四类占位符可在 URL / Headers / Body 里组合使用 |
+| `custom_embed` | 效率工具 | **iframe 模式**：填任意 URL 与高度，经 `/api/embed` 穿墙代理渲染。**JSON 模式**：填接口 URL（经 `/api/proxy`）、数组路径、字段映射，渲染统一列表并按 `refreshSec` 定时刷新；`layout`（auto / grid / single）、`compactSplit`（标题与数值拆双列）、`enableCopy`（点条目复制）三个显示项可选 |
+| `notification_inbox` | 效率工具 | 统一消息收件箱：`POST /api/notify` 一个地址兼容 Bark 路径传参 / ntfy 纯文本 + 请求头 / 通用 JSON 与表单；卡片按尺寸在「紧凑列表 / 跑马灯 / 纯未读角标 / 单条摘要」间自动切换，未读高亮、逐条快捷已读、点条目跳 `url` 或打开消息中心；新消息可右上角浮窗提醒（可关）。可选 `notifyToken` 写入鉴权、`messageTtlHours` 自动过期、`notifyForwardBarkUrl` 二次转发 |
+| `system_monitor` | 效率工具 | 宿主机只读指标：CPU 实时占用（差分采样）、1/5/15 分钟负载与每核负载、内存、数据盘 `statfs`、运行时长；卡片里显式登记的 `services` 逐条做在线探针（连通性 + 状态码 + 耗时，正文丢弃），汇总去重最多 24 条、5 秒服务端缓存 |
 
 ## Chrome 书签同步
 
@@ -602,6 +735,15 @@ registerWidget('my_widget', {
 16. 切到别的标签页等待 2 分钟再切回 → 立即补刷一次（超期），之后恢复正常节奏。
 17. 把某卡 `refreshSec` 改成 0 → 不再自动请求，只剩手动刷新按钮。
 
+### 消息收件箱与主机状态
+
+18. 加一张「消息收件箱」卡 → `curl -X POST http://127.0.0.1:8090/api/notify -H "Content-Type: application/json" -d '{"title":"测试","body":"hello","topic":"test"}'` → 一分钟后卡片出现该条未读，右上角浮出提示条；点条目变已读，点角标打开消息中心能翻到「已读」页。
+19. 把收件箱卡压到很矮 → 自动切跑马灯；再压到微缩档 → 只剩未读数 + 最新一条摘要，全程无内部滚动条。
+20. `curl -X POST http://127.0.0.1:8090/api/notify/read -H "Content-Type: application/json" -d '{}'` → 卡片未读清零；`curl -X DELETE http://127.0.0.1:8090/api/notify` → 卡片变空态。
+21. 全局设置里给 `notifyToken` 设一个值 → 不带 token 的 `POST /api/notify` 返回 `401`，带上 `?token=` 后成功；清空后恢复免鉴权。
+22. 加一张「主机状态」卡 → 显示 CPU / 内存 / 负载 / 运行时长；在「服务探针」里填一个可用的 `http://<host>:<port>/` → 30 秒内出现该服务与耗时，填一个错误端口则显示离线。
+23. 连续刷新页面两次 → DevTools 里两次 `/api/system-monitor` 间隔 < 5 秒时返回 `cached: true`，说明服务端缓存与并发合并生效。
+
 ### 接口自检
 
 ```bash
@@ -616,6 +758,12 @@ curl -X POST http://127.0.0.1:8090/api/proxy -H "Content-Type: application/json"
   -d '{"targetUrl":"file:///etc/passwd"}'                                   # 400，非 http(s) 被拒
 curl -X POST http://127.0.0.1:8090/api/proxy -H "Content-Type: application/json" \
   -d '{"targetUrl":"https://httpbin.org/put","method":"PUT","headers":{"X-Probe":"v4"},"body":"{\"a\":1}"}'
+curl -i "http://127.0.0.1:8090/api/notify?unread=1"                          # 无消息时 items 为空
+curl -X POST http://127.0.0.1:8090/api/notify \
+  -H "Content-Type: application/json" -d '{"title":"probe","body":"hello"}'  # 回 {ok:true,id,total}
+curl -X POST http://127.0.0.1:8090/api/notify/read -d '{}' -H "Content-Type: application/json"
+curl -X DELETE http://127.0.0.1:8090/api/notify                              # 清空
+curl -s http://127.0.0.1:8090/api/system-monitor | head -c 400               # host + services
 ```
 
 Docker 部署后确认容器健康：
@@ -685,6 +833,26 @@ Cookie 会过期。重新复制一份即可。服务端有 `bilibiliRefreshSec`�
 **已播时长这一行不见了**
 
 这是刻意设计：只有后端返回的 `live_time` 有效（`> 0` 且在过去 48 小时内）并且当前行高 `>= 74px` 时，才渲染「已开播 X 分钟 / X 小时 Y 分」这一行。拿不到可信开播时间就整行不渲染，绝不显示编造的「刚刚开播」，此时直播间标题会自然落到垂直居中位置。
+
+**往 `/api/notify` 推消息返回 `401`**
+
+说明配了 `global.notifyToken`。把令牌放进 `?token=`、`Authorization: Bearer <token>` 或 `X-Notify-Token` 头之一即可；想彻底关掉就把它清空保存。注意令牌**只保护写入**：`GET` / `HEAD` 读列表、`POST /api/notify/read` 标记已读、`DELETE` 清空都不校验。
+
+**推了消息但卡片一直不显示**
+
+按顺序排查：`curl -s "http://127.0.0.1:8090/api/notify" | head -c 400` 看是否真的写进 `data/messages.json` → 推送时是否带了 `topic` 而卡片/请求加了 `?topic=` 过滤 → 是否配了 `global.messageTtlHours` 导致刚写的消息已过期 → 卡片 `refreshSec` 是否被调成 0。消息只在标题或正文至少有一项非空时才会入库，Bark 风格路径里的中文要先 URL 编码。
+
+**`/api/system-monitor` 返回 `cpuUsage: null` 或 `disk: null`**
+
+`cpuUsage` 首次调用需要 220ms 建立采样基线，之后才有数字；持续为 `null` 说明两次采样的计数器没有前进（极少见）。`disk` 为 `null` 表示 `fs.statfs` 在 `data/`、程序目录、根分区都失败（某些文件系统 / 精简容器不提供），此时卡片只显示 CPU / 内存 / 负载 / 运行时长。
+
+**主机状态卡里的服务全部显示离线**
+
+先 `curl -i <你填的地址>` 在**服务器上**（不是你的电脑上）验证一次：容器内跑 `docker exec <容器> curl ...`，或用 `wget`。常见原因：探针 URL 写的是 `localhost`（容器内的 localhost 是容器自己）、端口没映射、目标服务只监听 `127.0.0.1`、单次 3.5 秒超时不够。注意探针**不受** `/api/proxy` 的私网拦截限制，所以「拦截」不是原因。
+
+**主机状态显示的不是宿主机的磁盘**
+
+容器只挂载了 `./data`，`statfs` 看到的是那一层的文件系统（在 overlay 里就是宿主的对应分区）。想看宿主整盘需要在 compose 里额外挂载宿主路径，或在宿主机上直跑。
 
 ## 许可证
 

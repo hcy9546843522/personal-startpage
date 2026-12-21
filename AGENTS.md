@@ -7,7 +7,7 @@
 ## 1. 项目定位与技术栈红线
 
 - **形态**：私有化自托管起始页 / 信息聚合看板。生产跑在一台 Debian 小主机的 Docker 容器内（`<prod-host>`），端口 **8090**。
-- **架构**：纯原生 Node.js 后端（`server.js` 只 require `node:http|fs|fs/promises|path|zlib|crypto`）+ 单个原生 HTML 单页（`static/index.html`，CSS/JS 全内联）。
+- **架构**：纯原生 Node.js 后端（`server.js` 只 require `node:http|fs|fs/promises|path|zlib|crypto|os`；v23 起 `os` 用于主机探针）+ 单个原生 HTML 单页（`static/index.html`，CSS/JS 全内联）。
 - **红线（违反即不予合入）**：
   1. **禁止 npm 依赖**（`package.json` 无 `dependencies`，`node_modules/` 已被 `.gitignore` + `.dockerignore` 排除）；**禁止前端构建工具**（无 webpack/vite/tsc/postcss，改完即生效）；**禁止外部 CDN**（无外链字体/JS，图标只用 emoji、站点 favicon 或 `/api/favicon` 代理）。
   2. 无数据库、无框架、无状态库，`data/*.json` 是唯一持久层。Node `>=18`（engines），镜像 `node:24-alpine`。
@@ -20,7 +20,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `server.js`（4926 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
+| `server.js`（5026 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
 | `static/index.html`（19332 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单；v28：壁纸本地缓存优先 + 动态小数步进） |
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
 | `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`）；compose 默认拉 `ghcr.io/<owner>/personal-startpage:latest`，本地改代码才启用注释掉的 `build: .` |
@@ -34,82 +34,92 @@
 ### 2.2 `server.js` 区块地图
 
 ```
-1–57      头部注释、require、路径常量（DATA_DIR 30 / CONFIG_FILE 31 / BACKUP_DIR 33 / MAX_BACKUPS 34 /
-          BOOKMARKS_FILE 37 / MESSAGES_FILE 41 / MESSAGES_MAX 42 / MESSAGE_BODY_MAX 43 /
-          MESSAGE_TITLE_MAX 44 / MESSAGE_TOPIC_MAX 45）
+1–58      头部注释、require（`http|fs|fs/promises|path|zlib|crypto|os`）、路径常量（DATA_DIR 30 / CONFIG_FILE 31 /
+          BACKUP_DIR 33 / MAX_BACKUPS 34 / BOOKMARKS_FILE 37 / MESSAGES_FILE 41 / MESSAGES_MAX 42 /
+          MESSAGE_BODY_MAX 43 / MESSAGE_TITLE_MAX 44 / MESSAGE_TOPIC_MAX 45）
 46–49     v23 探针常量：SYSTEM_MONITOR_TTL_MS 47（5 s 缓存）、SYSTEM_PROBE_TIMEOUT_MS 48、SYSTEM_PROBE_MAX 49
-58–165    CONFIG_VERSION=4（58）与 DEFAULT_CONFIG（61；含 global.messageTtlHours 75 默认 0 = 永不过期）。
+58–243    CONFIG_VERSION=4（58）与 DEFAULT_CONFIG（61；global 段含 bilibiliCookie 64 / bilibiliRefreshSec 65 /
+          notifyToken 67 / notifyForwardBarkUrl 69 / trustedLocalHosts 71 / secrets 73 /
+          messageTtlHours 75 默认 0 = 永不过期）。
           首次启动的演示卡片（务必保持开箱可用、零 Key、不含私人信息）：
           搜索 104 / 日历 116 / 快捷导航 127（GitHub、维基、HN、B 站、少数派、知乎）/
           天气 147（城市「北京」，Open-Meteo 免 Key）/ 待办 159 / 倒计时 170 /
           世界时钟 187（北京·东京·纽约·伦敦）/ 万能请求 205（JSONPlaceholder 公开只读）/
           RSS 232（sspai.com/feed）。改默认布局要同步前端 RECOMMENDED_LAYOUT。
-166–236   日志与工具：pad2 170、log 179、isPlainObject 183、isHttpUrl 187、maskCookie 204、hasSessData 233
-237–303   命令行 parseArgs 258（默认 0.0.0.0:8090）
-304–1284  配置校验与规范化（改 schema 必看）：validateGlobal 308（含 notifyToken 341 / notifyForwardBarkUrl 349 /
-          trustedLocalHosts、secrets 校验 / messageTtlHours 366 上限 8760 h）、validateSettings 416、
-          validateCountdown 554、snapWidth 624、clampCols 639、clampRows 645、migrateLegacyConfig 657、
-          validateQuickLinkItem 744、validateQuickLinks 792、validateCalendar 874、validateTodos 930、
-          validateWidgets 1028（weather 卡片 config.city 兜底 1141）、normalizeConfig 1169、
-          publicConfig 1223（下发前掩码 Cookie 与 secrets）、restoreMaskedCookie 1250
-1285–1464 v10 配置历史快照：stableStringify 1293、listConfigBackups 1303、pruneConfigBackups 1317（保留 5 份）、
-          snapshotConfig 1337、archiveConfigIfChanged 1372、handleConfigUndo 1398
-1465–1575 配置文件读写（原子写入 + 串行队列）：writeChain 1469、writeConfigAtomic 1477（临时文件+fsync+rename）、
-          recoverBrokenConfig 1512、loadConfigFile 1526
-1576–1635 HTTP 工具：sendJson 1580、readBody 1600（上限 4 MB）
-1636–1936 外部请求：B 站直播代理：BILI_FEED_URL 1640、BILI_UA 1642、UPSTREAM_TIMEOUT_MS 1644、
-          PROXY_MAX_BYTES 1645、normalizeBiliLiveTime 1693（真实开播时间解析）、normalizeBiliLiveItem 1707、
-          extractBiliLiveList 1737、fetchBiliLive 1751、handleBiliLive 1806、handleBiliAvatar 1863
+245–264   MIME_TYPES 静态文件后缀表
+266–336   日志与工具：pad2 270、log 279、isPlainObject 283、isHttpUrl 287、maskCookie 304、hasSessData 333
+337–403   命令行 parseArgs 358（默认 0.0.0.0:8090）
+404–1384  配置校验与规范化（改 schema 必看）：validateGlobal 408（只保留白名单键 428–436）、
+          validateNotifyGlobal 442（notifyToken 443 / notifyForwardBarkUrl 449 / messageTtlHours 466，
+          上限 24×365 = 8760 h）、validateProxyGlobal 480（trustedLocalHosts 482 / secrets 501）、
+          validateSettings 516、validateCountdown 654、snapWidth 724、clampCols 739、clampRows 745、
+          migrateLegacyConfig 757、shrinkSearchCards 825、validateQuickLinkItem 844、validateQuickLinks 892、
+          validateCalendar 974、validateTodos 1030、validateSystemMonitorConfig 1077、
+          validateWidgets 1128（weather 卡片 config.city 兜底）、normalizeConfig 1269、
+          publicConfig 1323（下发前掩码 Cookie 与 secrets）、restoreMaskedCookie 1350、restoreMaskedSecrets 1365
+1385–1564 v10 配置历史快照：stableStringify 1393、listConfigBackups 1403、pruneConfigBackups 1417（保留 5 份）、
+          snapshotConfig 1437、archiveConfigIfChanged 1472、handleConfigUndo 1498
+1565–1675 配置文件读写（原子写入 + 串行队列）：writeChain 1569、queueWrite 1571、
+          writeConfigAtomic 1577（临时文件+fsync+rename）、recoverBrokenConfig 1612、loadConfigFile 1626
+1676–1735 HTTP 工具：sendJson 1680、sendText 1690、readBody 1700（上限 4 MB）
+1736–2036 外部请求：B 站直播代理：BILI_FEED_URL 1740、BILI_UA 1742、UPSTREAM_TIMEOUT_MS 1744、
+          PROXY_MAX_BYTES 1745、PROXY_METHODS 1747、normalizeBiliLiveTime 1793（真实开播时间解析）、
+          normalizeBiliLiveItem 1807、extractBiliLiveList 1837、fetchBiliLive 1851、handleBiliLive 1906、
+          AVATAR_MAX_BYTES 1960 / AVATAR_HOST_RE 1961、handleBiliAvatar 1963
           **能力边界（写文档/加功能前必读）**：`bilibili_live` 只走「关注列表」单入口 ——
           一次 `FeedList` 请求返回全部在播主播，**没有手填多个房间号的配置项，也没有逐房间轮询**；
           每个主播条目自带 `https://live.bilibili.com/<roomid>` 直达链接。要支持手填房间号必须新增
           接口与 config 字段（另起组件或新 handler），不得在文档里先写「填房间号」。
-1937–2375 网站图标：内存+磁盘双层缓存（TTL 7 天）、isPrivateHost 2139、faviconResolve 2235、
-          faviconFor 2279、handleFavicon 2334
-2376–2975 天气与通用穿墙代理：WEATHER_TTL_MS 2380、WEATHER_PAST_DAYS 2385（v25，7）、
-          WEATHER_FORECAST_DAYS 2386（v25，8）、WEATHER_STALE_MAX_MS 2391、weatherCache 2392、
-          WEATHER_CACHE_MAX 2393、weatherInflight 2395、GEO_CACHE_TTL_MS 2401 / GEO_CACHE_FILE 2403、
-          GEO_TIMEOUT_MS 2408（5 s × 3 次重试）、GEO_MISS_TTL_MS 2411、
-          weatherCacheGet 2458 / weatherCacheSet 2468、weatherCacheGetStale 2480（24 h 兜底旧数据）、
-          describeWeather 2453、geoCacheGet 2489 / geoCacheSet 2500、fetchJsonWithTimeout 2555、
-          resolvePlace 2570、weatherGeoError 2594、
-          buildWeather 2599（Open-Meteo 免 Key，缓存 30 min，预报 8 s × 2 次重试；v25 用
+2037–2475 网站图标：内存+磁盘双层缓存（TTL 7 天）、FAVICON_CACHE_DIR 2043、FAVICON_TTL_MS 2044、
+          FAVICON_CACHE_MAX 2050 / FAVICON_CONCURRENCY 2051、isPrivateHost 2239、faviconResolve 2335、
+          faviconFor 2379、handleFavicon 2434
+2476–3075 天气与通用穿墙代理：WEATHER_TTL_MS 2480、WEATHER_PAST_DAYS 2485（v25，7）、
+          WEATHER_FORECAST_DAYS 2486（v25，8）、WEATHER_STALE_MAX_MS 2491、weatherCache 2492、
+          WEATHER_CACHE_MAX 2493、weatherInflight 2495、GEO_CACHE_TTL_MS 2501 / GEO_CACHE_FILE 2503、
+          GEO_TIMEOUT_MS 2508（5 s × 3 次重试）、GEO_MISS_TTL_MS 2511、
+          describeWeather 2553、weatherCacheGet 2558 / weatherCacheSet 2568、
+          weatherCacheGetStale 2580（24 h 兜底旧数据）、geoCacheGet 2589 / geoCacheSet 2600、
+          fetchJsonWithTimeout 2655、resolvePlace 2670、weatherGeoError 2694、
+          buildWeather 2699（Open-Meteo 免 Key，缓存 30 min，预报 8 s × 2 次重试；v25 用
           past_days=7&forecast_days=8 一次取全历史+预报，输出 trend{past[≤7],forecast[≤8]} 供折线图，
           今天 = 数组下标 WEATHER_PAST_DAYS，取不到时下标 0 兜底退化成旧版）、
-          handleWeather 2727（同城并发合并，上游失败回退旧数据并打 stale:true）、
-          isTrustedLocalHost 2800（v22：命中 global.trustedLocalHosts 才放行内网）、
-          expandSecretPlaceholders 2821（v22：{{SECRET_KEY}} → global.secrets）、
-          handleProxy 2833（POST 任意 URL → {ok,status,contentType,data}）
-2976–3202 网页嵌入代理：EMBED_STRIP_HEADERS 2988、decompressBody 3017、decodeBodyText 3041、
-          injectEmbedBase 3075、handleEmbed 3128（供 custom_embed 卡片用）
-3203–3432 RSS/Atom 聚合：RSS_CACHE_MAX 3208、rssCache 3210（15 min，≤50 条）、parseFeedXml 3305（原生正则，
+          handleWeather 2827（同城并发合并，上游失败回退旧数据并打 stale:true）、
+          isPrivateTargetHost 2885、isTrustedLocalHost 2900（v22：命中 global.trustedLocalHosts 才放行内网）、
+          expandSecretPlaceholders 2921（v22：{{SECRET_KEY}} → global.secrets）、
+          handleProxy 2933（POST 任意 URL → {ok,status,contentType,data}）
+3076–3302 网页嵌入代理：EMBED_STRIP_HEADERS 3088、decompressBody 3117、decodeBodyText 3141、
+          injectEmbedBase 3175、handleEmbed 3228（供 custom_embed 卡片用）
+3303–3532 RSS/Atom 聚合：RSS_CACHE_MAX 3308、rssCache 3310（15 min，≤50 条）、parseFeedXml 3405（原生正则，
           频道级 link 兜底：item/entry 自身无 http(s) link 时继承 channel<->feed 级 link）、
-          rssCacheGet 3342 / rssCacheSet 3352、handleRss 3360
-3433–3671 随机壁纸：isPrivateHost 3441（**与 2139 同名不同实现，勿合并**）、fetchBingWallpapers 3458、
-          handleWallpaperRandom 3499、handleWallpaperImage 3603
-3672–3858 书签桥接：sanitizeBookmarkUrl 3677、sanitizeBookmarkTree 3692（≤8000 节点、深度 ≤16）、
-          normalizeBookmarksPayload 3737、loadBookmarksCache 3762 / saveBookmarksCache 3776、
-          handleBookmarks 3801
-3859–4301 v21 统一消息收件箱：MESSAGE_LEVELS 3865、normalizeMessageLevel 3870（Bark level / ntfy priority
-          收敛四档）、clipText 3881、sanitizeStoredMessage 3886、writeJsonAtomic 3906、loadMessages 3930、
-          messageTtlMs 3955（v25：global.messageTtlHours → 毫秒，0 = 永不过期）、
-          queueMessagesTask 3988（读-改-写串行）、appendMessage 3995（最新在前，超 200 条滚动丢弃）、
-          markMessagesRead 4006、clearMessages 4028、pickFirstString 4041、
-          parseNotifyRequest 4055（全协议自适应：Bark 路径传参 / ntfy 纯文本 Body + 请求头 / 通用 JSON 与表单）、
-          notifyAuthorized 4134（可选 global.notifyToken：?token= 与 Authorization: Bearer）、
-          forwardNotifyToBark 4148（可选 global.notifyForwardBarkUrl 异步转发，失败只记日志）、
-          messagesSummary 4172、handleNotify 4188（GET/POST/DELETE + /api/notify/:topic）
-4302–4532 v23 宿主机与服务探针（只读）：sampleCpuTimes 4315、readCpuUsage 4333（差分算实时占用）、
-          readDiskUsage 4351（数据盘 statfs，失败退回根分区）、normalizeProbeServices 4378、
-          collectProbeServices 4398（汇总各 system_monitor 卡片登记的服务，去重 ≤24）、
-          probeService 4415（只取连通性/状态码/耗时，正文立刻丢弃）、collectSystemMonitor 4454、
-          buildSystemMonitor 4500（5 s TTL + 并发合并）、handleSystemMonitor 4518
-4533–4859 路由层：handleGetConfig 4537、handlePostConfig 4547（校验→快照→原子写）、serveStatic 4654、
-          handleRequest 4694（路径→处理函数分发表：/api/config/undo 4717、/api/bookmarks 4722、
-          /api/notify* 4728、/api/system-monitor 4737、/api/config 4742、/api/bilibili/live 4756、
-          /api/favicon 4776、/api/weather 4786、/api/rss 4796、/api/wallpaper/random 4806、
-          /api/wallpaper/image 4816、/api/proxy 4826、/api/embed 4836）
-4860–4926 启动：main 4864、监听、SIGINT/SIGTERM 优雅关闭、uncaught 兜底
+          rssCacheGet 3442 / rssCacheSet 3452、handleRss 3460
+3533–3771 随机壁纸：isPrivateHost 3541（**与 2239 同名不同实现，勿合并**）、fetchBingWallpapers 3558、
+          handleWallpaperRandom 3599、handleWallpaperImage 3703
+3772–3958 书签桥接：sanitizeBookmarkUrl 3777、sanitizeBookmarkTree 3792（≤8000 节点、深度 ≤16）、
+          normalizeBookmarksPayload 3837、loadBookmarksCache 3862 / saveBookmarksCache 3876、
+          handleBookmarks 3901
+3959–4401 v21 统一消息收件箱：MESSAGE_LEVELS 3965、messagesWriteChain 3967、normalizeMessageLevel 3970
+          （Bark level / ntfy priority 收敛四档）、clipText 3981、sanitizeStoredMessage 3986、
+          writeJsonAtomic 4006、loadMessages 4030、
+          messageTtlMs 4055（v25：global.messageTtlHours → 毫秒，0 = 永不过期）、
+          isExpiredMessage 4062、purgeExpiredMessages 4073、
+          queueMessagesTask 4088（读-改-写串行）、appendMessage 4095（最新在前，超 200 条滚动丢弃）、
+          markMessagesRead 4106、clearMessages 4128、pickFirstString 4141、
+          parseNotifyRequest 4155（全协议自适应：Bark 路径传参 / ntfy 纯文本 Body + 请求头 / 通用 JSON 与表单）、
+          notifyAuthorized 4234（可选 global.notifyToken：**只拦写入**，?token= / Authorization: Bearer / X-Notify-Token；读列表、标已读、清空不校验）、
+          forwardNotifyToBark 4248（可选 global.notifyForwardBarkUrl 异步转发，失败只记日志）、
+          messagesSummary 4272、handleNotify 4288（GET/POST/DELETE + /api/notify/:topic）
+4402–4632 v23 宿主机与服务探针（只读）：sampleCpuTimes 4415、readCpuUsage 4433（差分算实时占用）、
+          readDiskUsage 4451（数据盘 statfs，失败退回根分区）、normalizeProbeServices 4478、
+          collectProbeServices 4498（汇总各 system_monitor 卡片登记的服务，去重 ≤24）、
+          probeService 4515（只取连通性/状态码/耗时，正文立刻丢弃）、collectSystemMonitor 4554、
+          buildSystemMonitor 4600（5 s TTL + 并发合并）、handleSystemMonitor 4618
+4633–4959 路由层：handleGetConfig 4637、handlePostConfig 4647（校验→快照→原子写）、sendFile 4724、
+          serveStatic 4754、handleRequest 4794（路径→处理函数分发表：/favicon.ico 4812、
+          /api/config/undo 4817、/api/bookmarks 4822、/api/notify* 4828、/api/system-monitor 4837、
+          /api/config 4842、/api/bilibili/live 4856、/api/bilibili/avatar 4866、/api/favicon 4876、
+          /api/weather 4886、/api/rss 4896、/api/wallpaper/random 4906、/api/wallpaper/image 4916、
+          /api/proxy 4926、/api/embed 4936、未定义 /api/* 404 4946）
+4960–5026 启动：main 4964、监听、SIGINT/SIGTERM 优雅关闭、uncaught 兜底
 ```
 
 **本项目只有一个外部推送接收端**：`POST /api/notify`（v21 起，写入 `data/messages.json`，滚动保留最近 200 条）与 `POST /api/bookmarks`（扩展推送书签树）。
@@ -263,7 +273,7 @@
 
 **契约要求**
 1. 新增字段必须**可选且有默认值**，走 `normalizeConfig` / `migrateLegacyConfig` 兜底；旧配置文件必须仍能启动。
-2. `CONFIG_VERSION` 升级必须先在 `migrateLegacyConfig`（server.js 657）补迁移分支，**不得直接改字段含义**。
+2. `CONFIG_VERSION` 升级必须先在 `migrateLegacyConfig`（server.js 757）补迁移分支，**不得直接改字段含义**。
 3. `global.bilibiliCookie` 是 2 年有效真实凭据：服务端掩码下发、`restoreMaskedCookie` 回填；**禁止在日志、错误、响应中输出未掩码 Cookie**。
 4. `widgets[].w/h` 是 24 列 × 24px 网格单位（不是 cols/rows），另有 `x/y/colSpan`；尺寸换算只走 `snapWidth`/`clampCols`/`clampRows`。
 5. 小主机上的 `data/` 是**线上真实数据**（用户布局 + Cookie）；本机 `data/` 只是调试副本，同步时不得覆盖远端 `data/`。
@@ -278,12 +288,12 @@
 2. 严禁把真实 Cookie / SESSDATA / 内网地址 / 书签内容写进代码、注释、测试或提交说明；示例用 `<masked>` 占位。
 3. 既有安全校验**不得删除或放宽**：
    - `isHttpUrl` / `sanitizeBookmarkUrl` / `bmIsSafeUrl`：只放行 `http(s)`，拒 `javascript:`、`data:`；
-   - 两处 `isPrivateHost`（2139、3441）：挡 localhost、127/10/192.168/172.16-31/169.254/`::1`/`fc00::`，防代理沦为内网探测器；**v22 起 `handleProxy` 唯一放行通道是 `isTrustedLocalHost`（2800）——只认用户显式配置在 `global.trustedLocalHosts` 里的主机:端口，默认仍是全量拦截，禁止放宽为通配或前缀匹配**；
+   - 两处 `isPrivateHost`（2239、3541）：挡 localhost、127/10/192.168/172.16-31/169.254/`::1`/`fc00::`，防代理沦为内网探测器；**v22 起 `handleProxy` 唯一放行通道是 `isTrustedLocalHost`（2900，配合 `isPrivateTargetHost` 2885）——只认用户显式配置在 `global.trustedLocalHosts` 里的主机:端口，默认仍是全量拦截，禁止放宽为通配或前缀匹配**；
    - `EMBED_STRIP_HEADERS`：转发前必须剥掉 `x-frame-options` / `content-security-policy*` / `set-cookie` 等；
    - `readBody` 的 `MAX_BODY_BYTES`（4 MB）与各代理 `*_MAX_BYTES` 上限。
    - 外部资源一律经后端代理，前端不直连，保持单一可审计出口。
 4. 服务默认监听 `0.0.0.0:8090`（局域网可用）；**本项目无鉴权**（`global.notifyToken` 只保护收件箱写入，不是登录态），不得直接暴露公网。
-5. `global.secrets` 与 `global.bilibiliCookie` 同等对待：`publicConfig`（1223）下发前掩码、`restoreMaskedCookie`（1250）保存时回填；`{{SECRET_KEY}}` 占位符只在服务端 `expandSecretPlaceholders`（2821）展开，**明文永不进入前端与日志**。
+5. `global.secrets` 与 `global.bilibiliCookie` 同等对待：`publicConfig`（1323）下发前掩码、`restoreMaskedCookie`（1350）/`restoreMaskedSecrets`（1365）保存时回填；`{{SECRET_KEY}}` 占位符只在服务端 `expandSecretPlaceholders`（2921）展开，**明文永不进入前端与日志**。
 
 ---
 

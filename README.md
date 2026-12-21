@@ -117,13 +117,70 @@ npm start                      # 等价于 node server.js
 > 全链路只跑在你自己的服务端与 B 站官方接口之间，没有第三方云端中转；Cookie 落盘在 `data/config.json`，`GET /api/config` 只返回掩码（`••••••` + 末 4 位）。
 > 刷新间隔可在卡片设置里单独调（默认 60 秒，`0` = 关闭自动刷新）；服务端另有 `global.bilibiliRefreshSec` 控制缓存时长（30~3600 秒）。
 
+### 📥 消息收件箱怎么用
+
+`notification_inbox` 是一个**统一推送落地页**：手机、脚本、CI、智能家居都能往一个 URL 发消息，起始页卡片负责显示，不用为每个来源装一个 App。
+
+**发消息的三种姿势**（同一个 `POST /api/notify`，服务端自动识别协议）：
+
+```bash
+# ① 通用 JSON（最省事，推荐脚本 / CI 用）
+curl -X POST http://127.0.0.1:8090/api/notify \
+  -H "Content-Type: application/json" \
+  -d '{"title":"备份完成","body":"数据库已同步到 NAS","level":"success","topic":"nas"}'
+
+# ② ntfy 风格：纯文本 Body，标题 / 优先级走请求头
+curl -X POST http://127.0.0.1:8090/api/notify/home \
+  -H "Title: 门铃响了" -H "Priority: high" -d "有人在门口按铃"
+
+# ③ Bark 风格：标题 / 正文直接塞进路径
+curl "http://127.0.0.1:8090/api/notify/home/%E9%97%A8%E9%93%83/%E6%9C%89%E4%BA%BA%E5%9C%A8%E9%97%A8%E5%8F%A3"
+```
+
+- `topic`（频道，最长 60 字）用来分组，卡片可按频道过滤；缺省 `default`。
+- `level` 支持 `info` / `success` / `warning` / `error` 四档，Bark 的 `level` 与 ntfy 的 `priority` 会自动收敛到这四档，决定卡片上的配色。
+- 只带 `url` 时卡片标题可点，直接跳过去。
+- 滚动保留最近 **200 条**，单条正文上限 4000 字、标题 200 字。
+
+**读 / 标已读 / 清空**：
+
+```bash
+curl "http://127.0.0.1:8090/api/notify?unread=1&limit=20"   # 只看未读
+curl -X POST http://127.0.0.1:8090/api/notify/read \
+  -H "Content-Type: application/json" -d '{"topic":"nas"}'   # 某频道全部已读
+curl -X DELETE "http://127.0.0.1:8090/api/notify/nas"        # 清空该频道
+```
+
+**可选加固与清理**（都在「全局设置 → 凭据与安全」，对应 `data/config.json` 的 `global`）：
+
+| 字段 | 作用 |
+| --- | --- |
+| `notifyToken` | 设置后，**写入**必须带 `?token=` 或 `Authorization: Bearer <token>`（也认 `X-Notify-Token` 头）。读列表 / 标记已读 / 清空都不校验。留空 = 不鉴权 |
+| `notifyForwardBarkUrl` | 收到消息后异步转发一份到你的 Bark（如 `https://api.day.app/<你的key>`），失败只记日志，不影响本地落库 |
+| `messageTtlHours` | 消息保留小时数，`0` = 永不过期（默认），上限 8760（365 天）。过期消息在下次读取时自动隐藏并清理 |
+
+> 卡片默认每 60 秒静默轮询一次，新消息一分钟内出现并浮出小提示条。想更实时就接 `notifyForwardBarkUrl` 让手机直接响，起始页只当留档。
+> `GET /api/config` 只会返回 `notifyToken` 的掩码，前端原样回传掩码即表示「不修改」。
+
+### 🖥 主机状态怎么用
+
+`system_monitor` 显示**运行它的那台机器**（容器内则是容器所在的宿主机）的只读指标，并为你在卡片里显式登记的自建服务做在线探针。
+
+- **主机指标**：CPU 实时占用（`os.cpus()` 两次采样差分，不是 1 分钟负载均值）、1/5/15 分钟负载与每核负载、内存用量与百分比、数据盘 `statfs` 使用率（失败退回根分区）、系统运行时长。
+- **服务探针**：在卡片设置的「服务探针」里逐行填「名称 + `http://主机:端口/健康检查`」。只判定**能否连上 + HTTP 状态码 + 耗时**，正文读完立刻丢弃，不缓存响应内容。
+- 探测地址上限 24 条（多张 `system_monitor` 卡片会汇总去重），单次超时 3.5 秒；服务端整体缓存 **5 秒**，多标签页同时轮询也只真实采集一轮。
+
+> 内网监控地址是**用户显式登记的白名单**，所以探针不受 `/api/proxy` 的私网拦截限制 —— 但这也意味着这份名单等同「允许被访问的内网地址」，公网部署前请自己评估。
+> 容器部署时看到的是容器视角：CPU / 内存是宿主的，磁盘只有挂载进来的那一层是真实用量。
+
 ## 🔌 万能请求 & Home Assistant 联动
 
 `universal_http` 是本项目最灵活的组件，核心是三种能力：
 
-- **数据模式**：GET 一个 JSON 接口，按点分路径（如 `data.items`）取数组渲染列表或关键指标卡，可按 `pollSec` 轮询。
-- **动作模式**：配置多个按钮，点击向后端脚本 / Webhook / 智能家居发请求，支持 `{{input}}` 在点击时临时输入参数。
-- **密钥占位符**：URL / Headers / Body 里写 `{{SECRET_KEY}}`，真实值存 `global.secrets`，只在服务端展开。
+- **数据模式**：GET 一个 JSON 接口，按点分路径（如 `data.items`）取数组渲染列表或关键指标卡（`kpis` 最多 2 个主指标 + `badges` 语义化状态徽章），可按 `pollSec` 轮询。
+- **动作模式**：配置多个按钮，点击向后端脚本 / Webhook / 智能家居发请求；成功只浮 3 秒胶囊，失败才贴底浮错误条，`refreshAfterAction` 控制成功后是否自动回读主状态。
+- **密钥占位符**：URL / Headers / Body 里写 `{{SECRET_KEY}}`，真实值存 `global.secrets`，只在服务端展开，前端与日志都看不到明文。
+- **动态变量**：同一处还能混写 `{{input}}`（点按钮时临时输入，支持 `{{input * 3600}}` 之类四则运算）、`{{data.xxx}}`（取当前主响应值）、`{{data.xxx + 0.5}}`（按主响应数值步进，支持小数与 `+ - * / %`）、`{{toggle:data.relay}}`（读布尔值并翻转）——不用为「调亮度」「开关继电器」单独写脚本。
 
 ### 示例：读取 Home Assistant 实体状态
 
@@ -223,10 +280,11 @@ Home Assistant 的 REST API 需要 `Authorization: Bearer <长期访问令牌>`�
 - 需要外网访问时，放在 Nginx / Caddy / Tailscale / WireGuard 后面，并在反代层加 Basic Auth 或 IP 白名单。
 - `/api/proxy` 可代发任意请求、`/api/embed` 可转发任意网页 —— 单机场景下这是功能，暴露公网就是 SSRF 入口。至少把 `POST /api/config`、`POST /api/config/undo`、`POST /api/bookmarks` 在反代上挡掉。
 - 私网 / 回环地址默认被 `/api/proxy` 拦截；确需访问自建服务，在 `global.trustedLocalHosts` 里按 `host:port` 精确登记（只写主机名则放行该主机任意端口），**不要**放宽成通配。
-- 敏感信息只进 `data/`：B 站 Cookie、`notifyToken`、`global.secrets` 在 `GET /api/config` 中都返回掩码（`••••••` + 末 4 位），前端原样回传掩码表示「不修改」。
+- 消息收件箱 / 主机状态两张卡会向 `data/` 写入额外文件：`messages.json`（推送内容）与配置里的 `system_monitor.services`（需访问的内网地址），公网部署时把 `/api/notify`、`/api/system-monitor` 一并纳入反代白名单评估。
+- 敏感信息只进 `data/`：B 站 Cookie、`notifyToken`、`global.secrets` 在 `GET /api/config` 中都返回掩码（Cookie 留末 4 位，`notifyToken` 与 `secrets` 留末 2 位，长度 ≤ 8 的串只留 `••••••` 前缀），前端原样回传掩码表示「不修改」。
 - `data/` 已在 `.gitignore` / `.dockerignore` 中排除，**切勿提交到仓库**。
 - `/api/wallpaper/image` 与自定义壁纸 API 拒绝本机 / 私网地址；`/api/bilibili/avatar` 只放行 `*.hdslb.com`；`/api/favicon` 则刻意允许内网（用于抓自托管服务图标），并限制 2.5s 超时。
-- 消息收件箱设置 `global.notifyToken` 后，写入 / 标记已读必须携带 `?token=` 或 `Authorization: Bearer`。
+- 消息收件箱设置 `global.notifyToken` 后，**写入**必须携带 `?token=` 或 `Authorization: Bearer`；读列表、标记已读、清空均不校验（要在公网环境严格隔离，请在反代层挡掉 `POST /api/notify/read` 与 `DELETE /api/notify`）。
 
 ## 📂 目录结构
 
@@ -252,6 +310,25 @@ personal-startpage/
 - 每次写入前自动快照到 `data/backups/`（保留最近 5 份），`POST /api/config/undo` 一键回滚。
 - 配置损坏时自动重命名为 `config.json.broken-<时间戳>` 并重建默认配置，可从备份或 `.broken-*` 找回。
 - 当前 `version: 4`，旧版本（1/2/3）启动时自动迁移到 24 列网格与新版数据模型。
+- `data/messages.json` 是消息收件箱的落盘文件（最新在前，滚动保留 200 条），同样走原子写；删掉它等于清空收件箱，其余配置不受影响。
+
+**备份 / 迁移**（「全局设置 → 备份与数据」）：
+
+- **导出配置**：把当前配置整体下载成 `config.json`（文件名固定，便于再导入）。下载内容里的凭据一律是掩码 —— Cookie 留末 4 位，`notifyToken` 与 `secrets[*]` 留末 2 位，长度 ≤ 8 的串只留 `••••••` 前缀，并剔除 `hasCookie` / `hasSessData` / `hasNotifyToken` 这类纯渲染辅助字段，**文件里永远不含明文**。
+- **导入配置**：选本地 JSON 文件或直接粘贴 JSON 文本，两条路径等价；导入会**整体覆盖**当前配置（卡片、设置与日程），所以有二次确认。导入文本里的掩码会被统一过滤：本机已有该字段就沿用本机值（提交后服务端按「掩码 = 不修改」回填真实凭据），本机没有就删掉，绝不写入空掩码 —— 因此「导出 → 改名 → 导入到另一台」不会冲掉那台的凭据。
+- **恢复推荐默认布局**：同一页「布局」区的按钮，把全部卡片按推荐排布重排 `x/y/w/h`（同类多张卡第一张占推荐位、其余顺次下排），只动摆放，不改任何卡片内容。
+
+`global` 段的可选能力（全部留空即关闭，旧配置无需迁移）：
+
+| 字段 | 默认 | 说明 |
+| --- | --- | --- |
+| `bilibiliCookie` | `''` | B 站 Cookie，必须含 `SESSDATA`；`GET /api/config` 只回掩码 |
+| `bilibiliRefreshSec` | `120` | B 站接口服务端缓存秒数（30~3600），不影响卡片自身刷新间隔 |
+| `notifyToken` | `''` | 收件箱**写入**的令牌（读列表 / 标已读 / 清空不校验），空 = 不鉴权 |
+| `notifyForwardBarkUrl` | `''` | 收到消息后异步转发到该 Bark 地址，失败只记日志 |
+| `messageTtlHours` | `0` | 消息保留小时数，0 = 永不过期，上限 8760 |
+| `trustedLocalHosts` | `[]` | `/api/proxy` 允许访问的内网 `host:port` 白名单 |
+| `secrets` | `{}` | 万能请求的 `{{SECRET_KEY}}` 真值表，下发前端前掩码 |
 
 ## 🔎 API 速查
 
@@ -267,10 +344,12 @@ personal-startpage/
 | `POST` | `/api/proxy` | 代发任意 http(s) 请求（默认拦内网） |
 | `GET` | `/api/embed?url=...` | 网页嵌入穿墙代理 |
 | `GET` | `/api/bilibili/live` | 关注 UP 主在播列表 |
+| `GET` | `/api/bilibili/avatar` | 转发 B 站头像（仅放行 `*.hdslb.com`） |
 | `GET` | `/api/wallpaper/random` · `/api/wallpaper/image` | 随机壁纸 / 图片同源代理 |
 | `GET` | `/api/favicon?url=...` | 抓取并缓存站点高清图标 |
-| `GET` / `POST` / `DELETE` | `/api/notify` | 消息收件箱（读 / 写 / 清空） |
-| `GET` | `/api/system-monitor` | 宿主机指标与配置内服务探针 |
+| `GET` / `POST` / `DELETE` | `/api/notify`（及 `/api/notify/<topic>`） | 消息收件箱：读列表 / 写消息 / 清空；`POST /api/notify/read` 标已读 |
+| `GET` | `/api/system-monitor` | 宿主机指标与配置内服务探针（5 秒缓存） |
+| `GET` | `/favicon.ico` | 固定 `204`，消除浏览器每次访问的 404 |
 
 > 每个接口的完整参数、返回结构、缓存策略与错误码，见 [docs/REFERENCE.md](docs/REFERENCE.md)。
 
@@ -281,6 +360,8 @@ curl "http://127.0.0.1:8090/api/weather?city=北京"
 curl -X POST http://127.0.0.1:8090/api/proxy \
   -H "Content-Type: application/json" \
   -d '{"targetUrl":"https://jsonplaceholder.typicode.com/posts?_limit=2"}'
+curl "http://127.0.0.1:8090/api/notify?unread=1"
+curl http://127.0.0.1:8090/api/system-monitor
 ```
 
 ## 🧩 Chrome 书签扩展
