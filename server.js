@@ -1228,6 +1228,9 @@ function validateWidgets(widgets, problems) {
     }
 
     if (widget.type === 'countdown') {
+      // v30：可选 sortMode（缺省 = nearest 临近优先 / 显式 manual = 保持添加顺序）；
+      // 只保留 manual，其它值（含 nearest、非法串）一律删掉，缺省即默认，前端同口径
+      if (widget.config.sortMode !== 'manual') delete widget.config.sortMode;
       validateCountdown(widget.config.events, at, problems);
     }
 

@@ -5321,6 +5321,8 @@ function normalizeConfig(raw) {
       if (mode !== 'grid' && mode !== 'detailed' && mode !== 'compact') {
         widget.config.displayMode = 'compact';
       }
+      // v30：排序模式（可选）—— 缺省即 nearest 临近优先；只接受 manual 显式覆盖
+      if (widget.config.sortMode !== 'manual') delete widget.config.sortMode;
       // v19：计时方向缺省为倒数；只有显式写了 up 才走正计时
       widget.config.events.forEach(function (event) {
         if (!event || typeof event !== 'object') return;
@@ -5926,6 +5928,15 @@ registerWidget('search', {
 
 /* ---------------------------- countdown --------------------------- */
 
+/**
+ * v30：倒计时排序模式 —— nearest（默认，临近优先）/ manual（自定义，保持添加顺序）。
+ * 非法值或缺省一律按 nearest 处理，旧配置零迁移即可享受新排序。
+ */
+function countdownSortMode(config) {
+  const value = config ? config.sortMode : '';
+  return value === 'manual' ? 'manual' : 'nearest';
+}
+
 registerWidget('countdown', {
   label: '倒计时',
   description: '多目标事件倒计时，过期自动高亮',
@@ -5933,6 +5944,8 @@ registerWidget('countdown', {
     const root = el('div', 'w-countdown');
     let current = widget;
     let rows = [];
+    // v30：最近一次 rebuild() 的显示顺序签名（事件下标序列），供 tick 判断是否需要重排
+    let orderSig = '';
     // 先占位：rebuild() 重建列表后再挂载截断器
     let fitter = null;
     // 当前信息密度档位（由卡片 ResizeObserver 通过 resize() 下发）
@@ -5942,6 +5955,38 @@ registerWidget('countdown', {
     function mode() {
       const value = current.config ? current.config.displayMode : '';
       return value === 'grid' || value === 'detailed' ? value : 'compact';
+    }
+
+    /**
+     * v30：事件显示顺序 —— 返回按当前排序模式排好的原数组下标。
+     * nearest（默认）：按「距现在多远」从近到远，并分四个优先级段：
+     *   0 进行中：倒数且还没到期 / 正计时且已经起算（段内看 |目标 − 现在| 升序：
+     *     倒数是先到期的在前，正计时是刚过去的在前）；
+     *   1 已过期：倒数目标已过，最近过期的在前；
+     *   2 未开始：正计时还没到起点，最快开始的在前；
+     *   3 目标时间无效：永远沉底。
+     * manual：保持添加顺序。
+     * 距离相同的按原下标兜底，保证排序稳定。
+     */
+    function orderedIndexes(events, now) {
+      const indexes = events.map(function (event, index) { return index; });
+      if (countdownSortMode(current.config) === 'manual') return indexes;
+      const keyed = events.map(function (event, index) {
+        const ts = event && typeof event.target === 'string' ? parseTime(event.target) : null;
+        if (ts === null) return { index: index, bucket: 3, dist: 0 };
+        const delta = ts - now;
+        const up = event.direction === 'up';
+        let bucket;
+        if (up) bucket = delta <= 0 ? 0 : 2;
+        else bucket = delta > 0 ? 0 : 1;
+        return { index: index, bucket: bucket, dist: Math.abs(delta) };
+      });
+      keyed.sort(function (a, b) {
+        if (a.bucket !== b.bucket) return a.bucket - b.bucket;
+        if (a.dist !== b.dist) return a.dist - b.dist;
+        return a.index - b.index;
+      });
+      return keyed.map(function (entry) { return entry.index; });
     }
 
     /** 紧凑模式用的核心读数：「29天 22时」这类两段式。 */
@@ -6036,18 +6081,25 @@ registerWidget('countdown', {
       rows = [];
       const events = Array.isArray(current.config.events) ? current.config.events : [];
       if (!events.length) {
+        orderSig = '';
         root.appendChild(el('p', 'empty-tip', '暂无倒计时事件，点右上角设置添加。'));
         return;
       }
       const mode_ = mode();
       const list = el('div', mode_ === 'compact' ? 'cd-list is-compact' : (mode_ === 'grid' ? 'cd-list is-grid' : 'cd-list'));
-      events.forEach(function (event) {
+      const nowTs = Date.now();
+      // v30：按排序模式决定事件显示顺序（源数组顺序不变，只重排 DOM）
+      const order = orderedIndexes(events, nowTs);
+      orderSig = order.join(',');
+      order.forEach(function (eventIndex) {
+        const event = events[eventIndex];
         const targetTs = parseTime(event.target);
         const item = el('div', mode_ === 'compact' ? 'cd-item is-compact' : (mode_ === 'grid' ? 'cd-item is-grid' : 'cd-item'));
         const nameText = event.name || '未命名事件';
         // 正计时（direction: 'up'）从目标时刻起累计，不再倒数
         const up = event.direction === 'up';
-        const row = { mode: mode_, item: item, targetTs: targetTs, nameText: nameText, up: up };
+        // v30：eventIndex 用于 tick 检测「进行区 / 结束区」切换后是否需要重排
+        const row = { mode: mode_, item: item, targetTs: targetTs, nameText: nameText, up: up, eventIndex: eventIndex };
         if (up) item.classList.add('is-up');
 
         if (mode_ === 'compact') {
@@ -6084,6 +6136,12 @@ registerWidget('countdown', {
     }
 
     function tick(now) {
+      // v30：临近排序下，事件跨过到期 / 起算时刻会切换「进行区 ↔ 结束区」，
+      // 此时需要重建列表让新顺序生效；平时每秒只刷新读数，不重建 DOM。
+      if (countdownSortMode(current.config) === 'nearest' && rows.length) {
+        const events = Array.isArray(current.config.events) ? current.config.events : [];
+        if (orderedIndexes(events, now).join(',') !== orderSig) rebuild();
+      }
       rows.forEach(function (row) {
         // 三种模式的 DOM 结构不同，读数要落到各自的节点上
         const isCompact = row.mode === 'compact';
@@ -6221,6 +6279,26 @@ registerWidget('countdown', {
       '显示模式',
       modeSelect,
       '紧凑单行：每个事件 32~36px 高，中等卡片可排 5~6 个；迷你网格：2 列小方卡；详细大卡：保留完整天/时/分/秒与目标日期。'
+    ));
+
+    // v30：排序方式 —— 临近优先（默认）按距离现在的远近自动排，自定义保持添加顺序
+    const sortSelect = el('select', 'input');
+    [['nearest', '临近优先（默认，按时间从近到远）'], ['manual', '自定义（按添加顺序）']]
+      .forEach(function (pair) {
+        const option = el('option', null, pair[1]);
+        option.value = pair[0];
+        sortSelect.appendChild(option);
+      });
+    sortSelect.value = countdownSortMode(widget.config);
+    sortSelect.addEventListener('change', function () {
+      if (sortSelect.value === 'manual') widget.config.sortMode = 'manual';
+      else delete widget.config.sortMode;
+      ctx.notifyChange();
+    });
+    wrap.appendChild(formField(
+      '排序方式',
+      sortSelect,
+      '临近优先：倒数中还没到期的按「先到期的在前」排列；已过期的沉底，最近过期的在前。正计时里已经起算的按「刚过去的在前」排列；未开始的沉底，最快开始的在前；没有目标时间的永远在最后。自定义：完全按上方列表的添加顺序显示。'
     ));
 
     const title = el('div', 'form-label', '倒计时事件');
