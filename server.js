@@ -1151,6 +1151,15 @@ function validateWidgets(widgets, problems) {
     } else {
       widget.title = widget.title.slice(0, 60);
     }
+    // v29：可选 hidden（默认 false）——隐藏只表示主界面不渲染、不轮询，卡片配置完整保留。
+    // 缺省不写入 false，旧配置与旧前端都能无缝读写。
+    if (widget.hidden !== undefined) {
+      if (typeof widget.hidden !== 'boolean') {
+        problems.push(`${at}.hidden 必须是布尔值`);
+      } else if (widget.hidden === false) {
+        delete widget.hidden;
+      }
+    }
     // 尺寸（v5）：24 列自由整数单位，旧 colSpan 仅作为兜底映射
     if (widget.w === undefined && widget.h === undefined && widget.colSpan !== undefined) {
       widget.w = widget.colSpan === 2 ? 24 : 12;
@@ -3576,7 +3585,15 @@ async function fetchBingWallpapers() {
 /** 从任意 JSON 结构里找第一个像图片地址的字段，兼容常见壁纸 API。 */
 function pickImageUrlFromJson(value, depth) {
   if (depth > 4 || value === null || value === undefined) return '';
-  if (typeof value === 'string') return /^https?:\/\/.+\.(jpe?g|png|webp|avif)(\?.*)?$/i.test(value) ? value : '';
+  if (typeof value === 'string') {
+    // 绝对图片地址，或上游 JSON 返回的相对图片路径（如 /path/to.jpg、//cdn.example/a.png）。
+    // 相对路径由 handleWallpaperRandom 基于上游 API 的 origin 补全为完整 http(s) URL。
+    const raw = value.trim();
+    if (/^https?:\/\/.+\.(jpe?g|png|webp|avif)(\?.*)?$/i.test(raw)) return raw;
+    if (/^\/\/[^\s]+$/.test(raw)) return raw;
+    if (/^\/(?!\/)[^\s]+$/.test(raw)) return raw;
+    return '';
+  }
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i += 1) {
       const found = pickImageUrlFromJson(value[i], depth + 1);
@@ -3635,17 +3652,21 @@ async function handleWallpaperRandom(req, res, query) {
     }
 
     const contentType = String(response.headers.get('content-type') || '');
+    // v29：直接返回图片流的 API（如 picsum.photos）：按 content-type 提前判定，
+    // 用跟随重定向后的最终地址作为壁纸地址，不再读取正文也不按 JSON 解析。
+    if (/^image\//i.test(contentType)) {
+      const finalUrl = response.url || custom;
+      try {
+        if (response.body && typeof response.body.cancel === 'function') await response.body.cancel();
+      } catch (ignored) { /* 丢弃正文失败不影响返回地址 */ }
+      sendJson(res, 200, { ok: true, url: finalUrl, title: '', source: 'custom' });
+      return;
+    }
     let text = '';
     try {
       text = await response.text();
     } catch (err) {
       sendJson(res, 200, { ok: false, error: `读取自定义壁纸响应失败：${err.message}` });
-      return;
-    }
-
-    // 直接返回图片时，回退到用它本身作为壁纸地址
-    if (/^image\//i.test(contentType)) {
-      sendJson(res, 200, { ok: true, url: custom, title: '', source: 'custom' });
       return;
     }
 
@@ -3660,7 +3681,27 @@ async function handleWallpaperRandom(req, res, query) {
       sendJson(res, 200, { ok: false, error: '自定义壁纸 API 没能解析出图片地址' });
       return;
     }
-    sendJson(res, 200, { ok: true, url: found, title: '', source: 'custom' });
+    // v29：JSON 里的相对路径按上游 API 的 origin 补全为完整 http(s) URL
+    let resolved = found;
+    if (!/^https?:\/\//i.test(found)) {
+      try {
+        const upstreamBase = new URL(response.url || custom);
+        if (found.startsWith('//')) {
+          resolved = `${upstreamBase.protocol}${found}`;
+        } else if (found.startsWith('/')) {
+          resolved = `${upstreamBase.origin}${found}`;
+        } else {
+          resolved = new URL(found, upstreamBase).href;
+        }
+      } catch (err) {
+        resolved = '';
+      }
+    }
+    if (!isHttpUrl(resolved)) {
+      sendJson(res, 200, { ok: false, error: '自定义壁纸 API 解析出的图片地址非法' });
+      return;
+    }
+    sendJson(res, 200, { ok: true, url: resolved, title: '', source: 'custom' });
     return;
   }
 
@@ -4500,7 +4541,7 @@ function collectProbeServices(config) {
   const seen = new Set();
   const out = [];
   widgets.forEach((widget) => {
-    if (!widget || widget.type !== 'system_monitor') return;
+    if (!widget || widget.type !== 'system_monitor' || widget.hidden === true) return;
     const services = normalizeProbeServices(widget.config && widget.config.services);
     services.forEach((service) => {
       if (seen.has(service.url) || out.length >= SYSTEM_PROBE_MAX) return;

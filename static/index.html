@@ -2939,6 +2939,21 @@ input[type="range"].slider {
 .cw-actions { display: flex; gap: 2px; flex: none; }
 .cw-editor { padding: 4px 12px 14px; border-top: 1px solid var(--border); }
 .cw-editor[hidden] { display: none; }
+/* v29：已隐藏的卡片区（设置抽屉 / 添加组件模态框底部共用） */
+.hidden-widgets { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.hidden-widgets-title { margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.hidden-widget-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 6px; padding: 7px 10px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--item-bg);
+}
+.hidden-widget-name { flex: 1; min-width: 0; font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hidden-widget-actions { display: flex; gap: 4px; flex: none; }
+.hidden-widget-row .mini-btn.is-danger:hover { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.add-hidden-wrap { flex: none; max-height: 150px; overflow-y: auto; padding: 10px 20px 0; border-top: 1px solid var(--border); }
+.add-hidden-wrap[hidden] { display: none; }
+.add-hidden-wrap .hidden-widgets { margin-top: 0; padding-top: 0; border-top: 0; }
+.editor-hide-row { margin-top: 10px; }
 .sub-card { padding: 12px; margin-bottom: 10px; }
 /* 编辑面板内的拖拽排序反馈 */
 .sub-card.is-dragging { opacity: .5; }
@@ -3736,12 +3751,23 @@ input[type="range"].slider {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
 }
-.ni-track { display: flex; flex: none; animation: ni-scroll var(--ni-dur, 28s) linear infinite; }
+.ni-track { display: flex; flex: none; animation: none; }
+.ni-ticker.is-scrolling .ni-track { animation: ni-scroll var(--ni-dur, 28s) linear infinite; }
 .ni-ticker:hover .ni-track { animation-play-state: paused; }
-.ni-group { display: flex; align-items: center; gap: 30px; padding-right: 30px; white-space: nowrap; }
+.ni-ticker.is-scrolling:hover .ni-track { animation-play-state: paused; }
+.ni-group { display: flex; align-items: center; gap: 30px; padding-right: 30px; white-space: nowrap; flex: none; }
 .ni-group > span { display: inline-flex; align-items: baseline; gap: 8px; font-size: calc(13px * var(--content-scale, 1)); }
-.ni-group .ni-tick-lvl { font-size: calc(10px * var(--content-scale, 1)); font-weight: 650; color: var(--accent); }
-.ni-group .ni-tick-time { font-size: calc(10.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.ni-tick-item { cursor: pointer; min-width: 0; }
+.ni-tick-item:hover .ni-tick-title { color: var(--accent); }
+.ni-tick-title { white-space: nowrap; }
+.ni-tick-body { color: var(--muted); font-size: calc(11.5px * var(--content-scale, 1)); white-space: nowrap; }
+.ni-ticker.is-static { -webkit-mask-image: none; mask-image: none; }
+.ni-ticker.is-static .ni-track { width: 100%; animation: none; }
+.ni-ticker.is-static .ni-group { max-width: 100%; padding-right: 0; overflow: hidden; }
+.ni-ticker.is-static .ni-tick-title,
+.ni-ticker.is-static .ni-tick-body { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ni-group .ni-tick-lvl { flex: none; font-size: calc(10px * var(--content-scale, 1)); font-weight: 650; color: var(--accent); }
+.ni-group .ni-tick-time { flex: none; font-size: calc(10.5px * var(--content-scale, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
 @keyframes ni-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 /* 纯摘要角标：只报未读数 */
 .ni-badge-mode { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 0; }
@@ -4192,6 +4218,7 @@ input[type="range"].slider {
         </div>
       </div>
     </div>
+    <div class="add-hidden-wrap" id="addHiddenWidgets" hidden></div>
     <div class="modal-foot">
       <span class="form-hint" id="pickerFooterHint">选择组件后点「添加」</span>
       <div class="wallpaper-actions">
@@ -4856,6 +4883,8 @@ function silentRefreshClamp(sec) {
  */
 function refreshIntervalOf(widget) {
   if (!widget || !widget.type) return null;
+  // v29：隐藏卡片不渲染，也不发起后台轮询
+  if (widget.hidden === true) return null;
   const fallback = SILENT_REFRESH_DEFAULTS[widget.type];
   if (fallback === undefined) return null;
   const cfg = widget.config && typeof widget.config === 'object' ? widget.config : {};
@@ -5267,6 +5296,8 @@ function normalizeConfig(raw) {
         if (Number.isFinite(Number(item.y)) && item.y !== null && item.y !== undefined && item.y !== '') {
           out.y = Math.max(1, Math.round(Number(item.y)));
         }
+        // v29：可选隐藏标记。只在 true 时写入，缺省即「显示」，旧配置零迁移。
+        if (item.hidden === true) out.hidden = true;
         return out;
       })
     : [];
@@ -5421,6 +5452,7 @@ const dom = {
   pickerSizes: document.getElementById('pickerSizes'),
   pickerSizeHint: document.getElementById('pickerSizeHint'),
   pickerFooterHint: document.getElementById('pickerFooterHint'),
+  addHiddenWidgets: document.getElementById('addHiddenWidgets'),
   settingsScrim: document.getElementById('settingsScrim'),
   settingsClose: document.getElementById('settingsClose'),
   settingsBody: document.getElementById('settingsBody'),
@@ -13592,6 +13624,8 @@ registerWidget('notification_inbox', {
     let payload = { items: [], unread: 0, total: 0 };
     let renderedSig = '';
     let seenIds = null;
+    // v29：每次重建跑马灯递增，用于让上一轮的 rAF 重测自动作废
+    let tickerToken = 0;
 
     function cfg() {
       return current.config || {};
@@ -13617,25 +13651,96 @@ registerWidget('notification_inbox', {
 
     function fillTicker() {
       tickerNode.textContent = '';
+      tickerNode.classList.remove('is-scrolling', 'is-static');
+      const token = ++tickerToken;
+      const items = unreadItems();
       const track = el('div', 'ni-track');
       const group = el('div', 'ni-group');
-      // 两份完全相同的内容首尾相接，动画滚到 -50% 时正好接回起点
-      for (let copy = 0; copy < 2; copy += 1) {
-        payload.items.forEach(function (item) {
-          const span = el('span');
-          span.appendChild(el('i', 'ni-tick-lvl', notifyLevelText(item.level)));
-          span.appendChild(document.createTextNode(item.title || '(无标题)'));
-          span.appendChild(el('i', 'ni-tick-time', fmtFeedTime(item.createdAt)));
-          group.appendChild(span);
-        });
-      }
+
+      // 每条消息设 title 摘要（悬停看正文），并简短拼接 body 摘要便于直接阅读
+      items.forEach(function (item, index) {
+        const span = el('span', 'ni-tick-item');
+        const bodyDigest = String(item.body || '').replace(/\s+/g, ' ').trim();
+        span.title = bodyDigest
+          ? (bodyDigest.length > 240 ? bodyDigest.slice(0, 240) + '…' : bodyDigest)
+          : (item.title || '');
+        span.dataset.idx = String(index);
+        span.appendChild(el('i', 'ni-tick-lvl', notifyLevelText(item.level)));
+        span.appendChild(el('span', 'ni-tick-title', item.title || '(无标题)'));
+        if (bodyDigest) {
+          span.appendChild(el('span', 'ni-tick-body', '· ' + bodyDigest.slice(0, 36) + (bodyDigest.length > 36 ? '…' : '')));
+        }
+        span.appendChild(el('i', 'ni-tick-time', fmtFeedTime(item.createdAt)));
+        group.appendChild(span);
+      });
       track.appendChild(group);
+
+      // 事件委托：克隆副本里的条目同样可点击（click 监听器不会被 cloneNode 复制）
+      track.addEventListener('click', function (event) {
+        const target = event.target && typeof event.target.closest === 'function'
+          ? event.target.closest('.ni-tick-item') : null;
+        if (!target) return;
+        const item = items[Number(target.dataset.idx)];
+        if (!item) return;
+        event.stopPropagation();
+        const rawHref = typeof item.url === 'string' ? item.url.trim() : '';
+        let safeHref = '';
+        if (rawHref) {
+          try {
+            const parsed = new URL(rawHref);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeHref = parsed.href;
+          } catch (err) {
+            safeHref = '';
+          }
+        }
+        ackMessage(item.id);
+        if (safeHref) {
+          window.open(safeHref, '_blank', 'noopener,noreferrer');
+        } else {
+          messageCenter.open(item.topic || '');
+        }
+      });
+
       tickerNode.appendChild(track);
-      // 内容越长滚得越久，保证阅读速度大致恒定
-      const chars = payload.items.reduce(function (sum, item) {
-        return sum + String(item.title || '').length + 18;
+      // 内容越长滚得越久，保证阅读速度大致恒定（含正文摘要的可见长度）
+      const chars = items.reduce(function (sum, item) {
+        const bodyLen = String(item.body || '').replace(/\s+/g, ' ').trim().slice(0, 36).length;
+        return sum + String(item.title || '').length + bodyLen + 18;
       }, 0);
-      tickerNode.style.setProperty('--ni-dur', Math.max(14, Math.min(90, chars * 0.42)) + 's');
+
+      // 只有「多于 1 条未读」且「单份内容总宽 > 容器可见宽度」时才复制克隆副本并循环滚动；
+      // 单条未读或单份内容放得下时保持静态显示、禁止克隆、停止动画。
+      function decide(attempt) {
+        if (token !== tickerToken) return;
+        if (!mounted || tickerNode.hidden) return;
+        const viewWidth = tickerNode.clientWidth || tickerNode.getBoundingClientRect().width;
+        if (!(viewWidth > 0)) {
+          // 首次布局尚未完成：等下一帧重测，最多等 60 帧避免空转
+          if ((attempt || 0) < 60) {
+            window.requestAnimationFrame(function () { decide((attempt || 0) + 1); });
+          }
+          return;
+        }
+        // 测量前先摘掉静态态（静态态会收缩标题宽度，导致 scrollWidth 被误判为不超宽）
+        tickerNode.classList.remove('is-static');
+        const singleWidth = group.scrollWidth || group.getBoundingClientRect().width;
+        const shouldScroll = items.length > 1 && singleWidth > viewWidth + 1;
+        tickerNode.classList.toggle('is-scrolling', shouldScroll);
+        tickerNode.classList.toggle('is-static', !shouldScroll);
+        if (shouldScroll && track.children.length < 2) {
+          const clone = group.cloneNode(true);
+          clone.setAttribute('aria-hidden', 'true');
+          track.appendChild(clone);
+        } else if (!shouldScroll && track.children.length > 1) {
+          while (track.children.length > 1) track.removeChild(track.lastChild);
+        }
+        if (shouldScroll) {
+          tickerNode.style.setProperty('--ni-dur', Math.max(14, Math.min(90, chars * 0.42)) + 's');
+        } else {
+          tickerNode.style.removeProperty('--ni-dur');
+        }
+      }
+      decide(0);
     }
 
     /**
@@ -13650,7 +13755,10 @@ registerWidget('notification_inbox', {
      * v25：快捷「标为已读」。先乐观地从主面板移除（点击即时生效、不等网络），
      * 请求失败再把服务端真实状态拉回来回滚。
      */
-    async function ackMessage(item) {
+    async function ackMessage(itemOrId) {
+      const item = typeof itemOrId === 'string'
+        ? payload.items.find(function (row) { return row.id === itemOrId; })
+        : itemOrId;
       if (!item || item.read) return;
       payload = {
         items: payload.items.filter(function (row) { return row.id !== item.id; }),
@@ -15147,7 +15255,7 @@ function createCardElement(widget) {
   card.appendChild(head);
   card.appendChild(body);
 
-  // 编辑态才会出现的卡片操作按钮：参数设置 / 删除
+  // 编辑态才会出现的卡片操作按钮：参数设置 / 隐藏 / 删除
   const tools = el('div', 'card-tools');
   const settingsBtn = el('button', 'card-tool');
   settingsBtn.type = 'button';
@@ -15161,6 +15269,22 @@ function createCardElement(widget) {
   settingsBtn.addEventListener('click', function (event) {
     event.stopPropagation();
     openWidgetModal(widget.id);
+  });
+
+  // v29：隐藏卡片（保留全部配置，可从「已隐藏的卡片」恢复）
+  const hideBtn = el('button', 'card-tool');
+  hideBtn.type = 'button';
+  hideBtn.title = '隐藏此卡片';
+  hideBtn.setAttribute('aria-label', '隐藏此卡片');
+  hideBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"></path>' +
+    '<circle cx="12" cy="12" r="3"></circle>' +
+    '<path d="M4 4l16 16"></path>' +
+    '</svg>';
+  hideBtn.addEventListener('click', function (event) {
+    event.stopPropagation();
+    hideWidget(widget.id);
   });
 
   const deleteBtn = el('button', 'card-tool is-danger');
@@ -15177,6 +15301,7 @@ function createCardElement(widget) {
   });
 
   tools.appendChild(settingsBtn);
+  tools.appendChild(hideBtn);
   tools.appendChild(deleteBtn);
   card.appendChild(tools);
 
@@ -15406,7 +15531,7 @@ function startDrag(event, widget, card) {
   // 其它卡片的位置作为避让参考，用于提示落点是否重叠
   const others = [];
   state.config.widgets.forEach(function (other) {
-    if (other.id === widget.id || !hasCoord(other)) return;
+    if (other.id === widget.id || other.hidden === true || !hasCoord(other)) return;
     others.push(occupiedBox(other));
   });
 
@@ -15499,7 +15624,7 @@ function selectedWidgets() {
   const ids = state.selection || [];
   if (!ids.length) return [];
   return state.config.widgets.filter(function (widget) {
-    return ids.indexOf(widget.id) !== -1 && hasCoord(widget);
+    return ids.indexOf(widget.id) !== -1 && widget.hidden !== true && hasCoord(widget);
   });
 }
 
@@ -15648,7 +15773,7 @@ function outsideBoxes(widgets) {
   const ids = widgets.map(function (w) { return w.id; });
   const boxes = [];
   state.config.widgets.forEach(function (other) {
-    if (ids.indexOf(other.id) !== -1 || !hasCoord(other)) return;
+    if (ids.indexOf(other.id) !== -1 || other.hidden === true || !hasCoord(other)) return;
     boxes.push(occupiedBox(other));
   });
   return boxes;
@@ -15871,6 +15996,8 @@ function ensureWidgetCoords() {
   const pending = [];
 
   state.config.widgets.forEach(function (widget) {
+    // v29：隐藏卡片不占网格空间，不参与坐标补算
+    if (widget.hidden === true) return;
     if (hasCoord(widget)) {
       boxes.push(occupiedBox(widget));
     } else {
@@ -15891,7 +16018,7 @@ function ensureWidgetCoord(widget) {
   if (hasCoord(widget)) return;
   const boxes = [];
   state.config.widgets.forEach(function (other) {
-    if (other !== widget && hasCoord(other)) boxes.push(occupiedBox(other));
+    if (other !== widget && other.hidden !== true && hasCoord(other)) boxes.push(occupiedBox(other));
   });
   const slot = findFreeSlot(widget.w, widget.h, boxes);
   widget.x = slot.x;
@@ -15925,6 +16052,8 @@ function restoreRecommendedLayout() {
 
   const buckets = {};
   state.config.widgets.forEach(function (widget) {
+    // v29：隐藏卡片不占网格空间，不参与推荐布局复位（保留原坐标，恢复时再避让）
+    if (widget.hidden === true) return;
     if (!buckets[widget.type]) buckets[widget.type] = [];
     buckets[widget.type].push(widget);
   });
@@ -15954,7 +16083,7 @@ function restoreRecommendedLayout() {
 
   // 不在推荐布局里的卡片：统一压到底部，保持原有相对顺序，不删除
   state.config.widgets.forEach(function (widget) {
-    if (RECOMMENDED_LAYOUT[widget.type]) return;
+    if (widget.hidden === true || RECOMMENDED_LAYOUT[widget.type]) return;
     widget.x = 1;
     widget.y = restY;
     widget.w = clampCols(widget.w) || 12;
@@ -15984,13 +16113,18 @@ function renderAll() {
   dom.grid.textContent = '';
   widgetInstances.clear();
   state.config.widgets.forEach(function (widget) {
+    // v29：隐藏卡片不渲染、不占网格空间、不注册静默轮询
+    if (widget.hidden === true) return;
     dom.grid.appendChild(createCardElement(widget));
   });
   updateEmptyHint();
 }
 
 function updateEmptyHint() {
-  dom.emptyHint.hidden = state.config.widgets.length > 0;
+  const visibleCount = state.config.widgets.filter(function (widget) {
+    return widget.hidden !== true;
+  }).length;
+  dom.emptyHint.hidden = visibleCount > 0;
 }
 
 function patchWidgetCard(widget, reason) {
@@ -16020,6 +16154,8 @@ function patchWidgetCard(widget, reason) {
 }
 
 function appendCard(widget) {
+  // v29：隐藏卡片不进入主网格
+  if (widget.hidden === true) return;
   // 新卡片没有坐标时，放到当前布局的下一个空位
   ensureWidgetCoord(widget);
   dom.grid.appendChild(createCardElement(widget));
@@ -16046,7 +16182,7 @@ function reorderGridDom() {
 
 function refreshWidgetsOfType(type, reason) {
   state.config.widgets.forEach(function (widget) {
-    if (widget.type === type) patchWidgetCard(widget, reason);
+    if (widget.type === type && widget.hidden !== true) patchWidgetCard(widget, reason);
   });
 }
 
@@ -16628,14 +16764,16 @@ function renderEngineList() {
 function renderWidgetList() {
   const container = dom.widgetList;
   container.textContent = '';
-  const widgets = state.config.widgets;
+  const widgets = state.config.widgets.filter(function (widget) { return widget.hidden !== true; });
 
   if (!widgets.length) {
-    container.appendChild(el('p', 'form-hint', '还没有卡片，使用下方「添加卡片」。'));
-    return;
+    container.appendChild(el('p', 'form-hint', state.config.widgets.length
+      ? '所有卡片都已隐藏，可在下方「已隐藏的卡片」中恢复。'
+      : '还没有卡片，使用下方「添加卡片」。'));
   }
 
-  widgets.forEach(function (widget, index) {
+  widgets.forEach(function (widget) {
+    const index = state.config.widgets.indexOf(widget);
     const item = el('div', 'cw-item');
     item.dataset.id = widget.id;
 
@@ -16656,11 +16794,16 @@ function renderWidgetList() {
     down.addEventListener('click', function () { moveWidget(index, 1); });
     const edit = el('button', 'mini-btn', '编辑');
     edit.type = 'button';
+    const hide = el('button', 'mini-btn', '隐藏');
+    hide.type = 'button';
+    hide.title = '隐藏此卡片（保留配置，可从「已隐藏的卡片」恢复）';
+    hide.addEventListener('click', function () { hideWidget(widget.id); });
     const remove = el('button', 'mini-btn', '删除');
     remove.type = 'button';
     actions.appendChild(up);
     actions.appendChild(down);
     actions.appendChild(edit);
+    actions.appendChild(hide);
     actions.appendChild(remove);
     head.appendChild(actions);
 
@@ -16683,6 +16826,7 @@ function renderWidgetList() {
         return entry.id !== widget.id;
       });
       renderWidgetList();
+      syncAddHiddenWidgets();
       scheduleSave(0);
     });
 
@@ -16701,11 +16845,17 @@ function renderWidgetList() {
     item.appendChild(editor);
     container.appendChild(item);
   });
+
+  // v29：底部「已隐藏的卡片」区（无隐藏卡片时不渲染）
+  renderHiddenWidgetsInto(container);
 }
 
 function moveWidget(index, delta) {
   const list = state.config.widgets;
-  const target = index + delta;
+  const step = delta < 0 ? -1 : 1;
+  // v29：跳过已隐藏的卡片，上/下移只与相邻的可见卡片交换
+  let target = index + step;
+  while (target >= 0 && target < list.length && list[target].hidden === true) target += step;
   if (target < 0 || target >= list.length) return;
   const temp = list[index];
   list[index] = list[target];
@@ -16868,6 +17018,17 @@ function buildWidgetEditor(widget) {
   }
 
   if (advancedNodes.length) wrap.appendChild(buildAdvancedDetails(advancedNodes));
+
+  // v29：隐藏此卡片（不删除 API / headers / URL / 布局参数）
+  const hideRow = el('div', 'editor-hide-row');
+  const hideBtn = el('button', 'btn btn-ghost btn-block', '隐藏此卡片');
+  hideBtn.type = 'button';
+  hideBtn.title = '从主界面移除，保留全部配置，可在「已隐藏的卡片」中恢复';
+  hideBtn.addEventListener('click', function () {
+    hideWidget(widget.id);
+  });
+  hideRow.appendChild(hideBtn);
+  wrap.appendChild(hideRow);
 
   return wrap;
 }
@@ -17266,8 +17427,101 @@ function deleteWidget(widgetId) {
   });
   if (state.widgetModalId === widgetId) closeWidgetModal();
   renderWidgetList();
+  syncAddHiddenWidgets();
   scheduleSave(0);
   showToast('已删除「' + cardTitleText(widget) + '」');
+}
+
+/**
+ * v29：隐藏卡片 —— 只把 hidden 置为 true 并保存，卡片全部配置原样保留。
+ * 主网格立即移除（不再渲染 / 不再轮询），可在设置抽屉与「添加组件」底部恢复。
+ */
+function hideWidget(widgetId) {
+  const widget = state.config.widgets.find(function (item) { return item.id === widgetId; });
+  if (!widget) return;
+  widget.hidden = true;
+  state.selection = (state.selection || []).filter(function (id) { return id !== widgetId; });
+  paintSelection();
+  refreshEditHint();
+  removeCard(widgetId);
+  if (state.widgetModalId === widgetId) closeWidgetModal();
+  if (state.drawerOpen) renderWidgetList();
+  syncAddHiddenWidgets();
+  scheduleSave(0);
+  showToast('已隐藏「' + cardTitleText(widget) + '」，可在「已隐藏的卡片」中恢复');
+}
+
+/**
+ * v29：恢复隐藏卡片 —— 先把 hidden 改回 false（删除该字段，等价默认 false），
+ * 若原坐标已被占用则用 nearestFreeSlot 自动寻找最近空位，再重新挂回主网格。
+ */
+function restoreWidget(widgetId) {
+  const widget = state.config.widgets.find(function (item) { return item.id === widgetId; });
+  if (!widget) return;
+  const boxes = [];
+  state.config.widgets.forEach(function (other) {
+    if (other.id === widgetId || other.hidden === true || !hasCoord(other)) return;
+    boxes.push(occupiedBox(other));
+  });
+  let moved = false;
+  if (hasCoord(widget)) {
+    const slot = nearestFreeSlot(widget.w, widget.h, boxes, clampCols(widget.x), Math.max(1, Math.round(Number(widget.y))));
+    moved = slot.moved;
+    widget.x = slot.x;
+    widget.y = slot.y;
+  } else {
+    const slot = findFreeSlot(widget.w, widget.h, boxes);
+    widget.x = slot.x;
+    widget.y = slot.y;
+  }
+  delete widget.hidden;
+  appendCard(widget);
+  if (state.drawerOpen) renderWidgetList();
+  syncAddHiddenWidgets();
+  scheduleSave(0);
+  showToast(moved
+    ? '已恢复「' + cardTitleText(widget) + '」，原位置被占用，已自动移到 列 ' + widget.x + ' · 行 ' + widget.y
+    : '已恢复「' + cardTitleText(widget) + '」');
+}
+
+/**
+ * v29：渲染「已隐藏的卡片」区域（设置抽屉组件列表与「添加组件」模态框底部共用）。
+ * 每项展示卡片名称与类型，「恢复显示」与「彻底删除」两个操作。
+ */
+function renderHiddenWidgetsInto(container) {
+  if (!container) return;
+  const hidden = state.config.widgets.filter(function (widget) { return widget.hidden === true; });
+  if (!hidden.length) return;
+  const section = el('div', 'hidden-widgets');
+  section.appendChild(el('div', 'hidden-widgets-title', '已隐藏的卡片（' + hidden.length + '）'));
+  hidden.forEach(function (widget) {
+    const row = el('div', 'hidden-widget-row');
+    const name = el('span', 'hidden-widget-name', cardTitleText(widget) + ' · ' + widgetLabel(widget.type));
+    name.title = cardTitleText(widget) + ' · ' + widgetLabel(widget.type);
+    const actions = el('div', 'hidden-widget-actions');
+    const restore = el('button', 'mini-btn', '恢复显示');
+    restore.type = 'button';
+    restore.addEventListener('click', function () { restoreWidget(widget.id); });
+    const del = el('button', 'mini-btn is-danger', '彻底删除');
+    del.type = 'button';
+    del.addEventListener('click', function () { deleteWidget(widget.id); });
+    actions.appendChild(restore);
+    actions.appendChild(del);
+    row.appendChild(name);
+    row.appendChild(actions);
+    section.appendChild(row);
+  });
+  container.appendChild(section);
+}
+
+/** v29：同步「添加组件」模态框底部的已隐藏卡片区（无隐藏卡片时整体隐藏）。 */
+function syncAddHiddenWidgets() {
+  const box = dom.addHiddenWidgets;
+  if (!box) return;
+  box.textContent = '';
+  const hidden = state.config.widgets.filter(function (widget) { return widget.hidden === true; });
+  box.hidden = !hidden.length;
+  if (hidden.length) renderHiddenWidgetsInto(box);
 }
 
 /* --------------------- 单个卡片的参数设置模态框 --------------------- */
@@ -18178,6 +18432,9 @@ function renderAddModal() {
 
   const label = widgetLabel(addModalState.type);
   dom.pickerFooterHint.textContent = '将添加「' + label + '」 · ' + addModalState.w + ' 列 × ' + addModalState.h + ' 行';
+
+  // v29：底部「已隐藏的卡片」区
+  syncAddHiddenWidgets();
 }
 
 function renderAddSizeChips() {
@@ -18601,7 +18858,7 @@ function bmPinToHome(link, button) {
   const url = String(link.url || '').trim();
   const name = String(link.title || '').trim() || bmHostOf(url) || url;
   const owners = state.config.widgets.filter(function (widget) {
-    return widget && widget.type === 'quick_links';
+    return widget && widget.type === 'quick_links' && widget.hidden !== true;
   });
   if (!owners.length) {
     showToast('主画布上没有「快捷导航」卡片，先把卡片加回来', 'error');
@@ -19273,7 +19530,7 @@ function configFingerprint(cfg) {
         cookie: cfg.global ? cfg.global.bilibiliCookie : ''
       },
       widgets: (cfg.widgets || []).map(function (widget) {
-        return [widget.id, widget.type, widget.title, widget.x, widget.y, widget.w, widget.h, widget.config];
+        return [widget.id, widget.type, widget.title, widget.x, widget.y, widget.w, widget.h, widget.hidden === true ? 1 : 0, widget.config];
       })
     });
   } catch (err) {
