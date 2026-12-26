@@ -1,6 +1,6 @@
 # AGENTS.md — 后续 AI 维护交接
 
-接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 19332 行）。
+接手本仓库先读本文件，再按行号局部读源码。**不要全量通读**（`static/index.html` 有 19589 行）。
 
 ---
 
@@ -20,8 +20,8 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `server.js`（5026 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
-| `static/index.html`（19332 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单；v28：壁纸本地缓存优先 + 动态小数步进） |
+| `server.js`（5067 行） | 全部后端：静态托管 + 配置读写 + 7 类外部数据代理 + 书签落盘 + 消息收件箱 + 主机/服务探针 |
+| `static/index.html`（19589 行） | 全部前端：设计令牌 / 组件样式 / 组件注册表（13 个）/ 24 列网格 / 设置抽屉（v27：全局设置 4 个场景标签页 + 单卡三段式表单；v28：壁纸本地缓存优先 + 动态小数步进；v29：卡片隐藏/恢复 + 收件箱跑马灯） |
 | `data/` | 运行数据（**已 gitignore，绝不入库**，见第 4 节） |
 | `package.json` `Dockerfile` `docker-compose.yml` | 启动脚本与编排（`8090:8090`，挂载 `./data:/app/data`）；compose 默认拉 `ghcr.io/<owner>/personal-startpage:latest`，本地改代码才启用注释掉的 `build: .` |
 | `LICENSE` | MIT（2026），公开仓库门面必备 |
@@ -93,7 +93,8 @@
           频道级 link 兜底：item/entry 自身无 http(s) link 时继承 channel<->feed 级 link）、
           rssCacheGet 3442 / rssCacheSet 3452、handleRss 3460
 3533–3771 随机壁纸：isPrivateHost 3541（**与 2239 同名不同实现，勿合并**）、fetchBingWallpapers 3558、
-          handleWallpaperRandom 3599、handleWallpaperImage 3703
+          handleWallpaperRandom 3599（v29：上游直接回 `image/*` 时按 content-type 提前返回跟随重定向后的最终地址；
+          JSON 里的相对路径 / 协议相对路径按上游 origin 补全后再过 `isHttpUrl`）、handleWallpaperImage 3703
 3772–3958 书签桥接：sanitizeBookmarkUrl 3777、sanitizeBookmarkTree 3792（≤8000 节点、深度 ≤16）、
           normalizeBookmarksPayload 3837、loadBookmarksCache 3862 / saveBookmarksCache 3876、
           handleBookmarks 3901
@@ -238,7 +239,7 @@
 
 | 路径 | 作用 | 关键字段 |
 | --- | --- | --- |
-| `config.json` | 唯一配置真源 | `version`(4) / `global.bilibiliCookie`、`bilibiliRefreshSec`；**v21 可选** `global.notifyToken`（收件箱鉴权，空=不鉴权）、`global.notifyForwardBarkUrl`（收到消息后异步转发到 Bark）；**v22 可选** `global.trustedLocalHosts`（字符串数组，如 `["<lan-host>:8123"]`，放行内网代理目标）、`global.secrets`（键值映射，下发前掩码、保存时回填）；**v25 可选** `global.messageTtlHours`（0 = 永不过期，上限 8760 = 365 天；到期消息在读取时自动隐藏）、`widgets[type=weather].config.trendRange`（v25 旧字段：0 关闭 / 3 / 7 / 15 对称范围，仍兼容）、**v26 可选** `trendShow`（布尔，默认 true；false 隐藏折线图）、`trendPastDays`（0–7，默认 3）、`trendFutureDays`（0–7，默认 3）——**只要出现任一 v26 字段，旧 `trendRange` 立即失效**（迁移规则：旧值为 0 → `trendShow:false`；旧值 3/7/15 → 过去与未来各取同值；字段全缺 → 3/3）/ `settings.pageTitle,theme,openInNewTab,defaultEngineId,contentScale(0.85–1.3),background{mode,value,blur,dim,wallpaperApi,tint},searchEngines[{id,name,shortcut,url 含 {q}}]` / `widgets[{id,type,title,w,h,colSpan,x,y,config}]` |
+| `config.json` | 唯一配置真源 | `version`(4) / `global.bilibiliCookie`、`bilibiliRefreshSec`；**v21 可选** `global.notifyToken`（收件箱鉴权，空=不鉴权）、`global.notifyForwardBarkUrl`（收到消息后异步转发到 Bark）；**v22 可选** `global.trustedLocalHosts`（字符串数组，如 `["<lan-host>:8123"]`，放行内网代理目标）、`global.secrets`（键值映射，下发前掩码、保存时回填）；**v25 可选** `global.messageTtlHours`（0 = 永不过期，上限 8760 = 365 天；到期消息在读取时自动隐藏）、`widgets[type=weather].config.trendRange`（v25 旧字段：0 关闭 / 3 / 7 / 15 对称范围，仍兼容）、**v26 可选** `trendShow`（布尔，默认 true；false 隐藏折线图）、`trendPastDays`（0–7，默认 3）、`trendFutureDays`（0–7，默认 3）——**只要出现任一 v26 字段，旧 `trendRange` 立即失效**（迁移规则：旧值为 0 → `trendShow:false`；旧值 3/7/15 → 过去与未来各取同值；字段全缺 → 3/3）/ `settings.pageTitle,theme,openInNewTab,defaultEngineId,contentScale(0.85–1.3),background{mode,value,blur,dim,wallpaperApi,tint},searchEngines[{id,name,shortcut,url 含 {q}}]` / `widgets[{id,type,title,w,h,colSpan,x,y,hidden?,config}]`；**v29 可选** `hidden`（布尔，默认 false，缺省不写入、`false` 会被 `validateWidgets` 删掉；只表示主界面不渲染/不轮询/不占网格，卡片配置完整保留，可从「已隐藏的卡片」恢复；`collectProbeServices` 跳过隐藏的 `system_monitor`） |
 | `bookmarks.json` | 扩展推送的书签树 | `{tree, stats{folders,links}, updatedAt, source}`，≤8000 节点 / 深度 16 |
 | `messages.json` | **v21** 统一消息收件箱（Bark / ntfy / Webhook 共用） | `{items:[{id,topic,title,body,url,level,read,createdAt}]}`，最新在前，滚动保留最近 `MESSAGES_MAX=200` 条；单条正文 ≤4000 字符、标题 ≤200、topic ≤60 |
 | `backups/config-<ISO>.json` | 每次写入前自动快照 | 轮转保留 `MAX_BACKUPS=5` 份，供 `/api/config/undo`；`favicon-cache/` 为图标磁盘缓存（TTL 7 天） |
@@ -270,6 +271,16 @@
   操作数正则统一走 `HTTP_STEP_NUMBER`（5122），结果统一走 `roundFloat`（5130）。
 - **KPI 数值展示**：`buildHttpHeader`（10029）与数据指纹都走 `displayNumber`（7663），
   接口返回 22.5 就显示 22.5，不再被取整抹掉；`22.0` 显示成 `22`，不做无意义补零。
+
+**v29 前端约定（隐藏/恢复 + 收件箱跑马灯）**
+- **卡片隐藏 / 恢复**：`hidden: true` 只表示主界面不渲染、不占网格、不注册静默轮询，卡片全部配置（API / headers / URL / 布局参数）原样保留。
+  入口：卡片编辑态工具条「隐藏」、设置抽屉组件列表「隐藏」、单卡参数弹窗底部「隐藏此卡片」；
+  恢复入口：设置抽屉与「添加组件」模态框底部的「已隐藏的卡片（N）」区（`renderHiddenWidgetsInto` 17491 / `syncAddHiddenWidgets` 17518），
+  每项有「恢复显示」与「彻底删除」。恢复时若原坐标被占用，由 `nearestFreeSlot` 自动找最近空位。
+  `hideWidget`（17439）/ `restoreWidget`（17458）只改 `hidden` 并 `scheduleSave(0)`；坐标补算、推荐布局复位、拖拽避让、框选、同类刷新、上/下移排序均跳过 `hidden === true` 的卡片。
+- **收件箱跑马灯**：只在「多于 1 条未读」且「单份内容总宽 > 容器可见宽度」时才克隆一份副本循环滚动（`ni-ticker.is-scrolling`），
+  单条未读或内容放得下时保持静态（`is-static`）、禁止克隆、停止动画；悬停暂停滚动（`animation-play-state: paused`）。
+  点击条目（含克隆副本，事件委托）→ 自动标为已读 `ackMessage(item.id)`，有合法 `http(s)` 的 `url` 则新标签打开，否则打开对应频道的消息中心。
 
 **契约要求**
 1. 新增字段必须**可选且有默认值**，走 `normalizeConfig` / `migrateLegacyConfig` 兜底；旧配置文件必须仍能启动。
